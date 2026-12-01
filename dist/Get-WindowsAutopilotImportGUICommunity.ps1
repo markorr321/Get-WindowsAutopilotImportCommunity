@@ -59,7 +59,7 @@ Website : https://orr365.tools
 License : MIT
 
 GENERATED FILE. Do not edit by hand: change the sources under src\ and re-run build.ps1.
-Built 2026-07-27 06:14:33 with engine v5.0.16.
+Built 2026-12-01 04:20:40 with engine v5.0.16.
 
 Autopilot engine: get-windowsautopilotinfocommunity.ps1 (c) Andrew S Taylor, MIT, embedded
 unmodified with its Authenticode signature intact.
@@ -509,7 +509,7 @@ $script:ApEmbeddedXaml['MainWindow'] = @'
 
           <StackPanel Grid.Row="0" Margin="0,0,0,16">
             <TextBlock Style="{StaticResource PageTitle}" Text="Advanced"/>
-            <TextBlock Style="{StaticResource PageSubtitle}" Text="Post-registration actions and maintenance tools. These apply to Autopilot v1 registrations only."/>
+            <TextBlock Style="{StaticResource PageSubtitle}" Text="Diagnostics, updates and maintenance tools for this device and the engine."/>
           </StackPanel>
 
           <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -520,23 +520,6 @@ $script:ApEmbeddedXaml['MainWindow'] = @'
               </Grid.ColumnDefinitions>
 
               <StackPanel Grid.Column="0" Margin="0,0,16,0">
-                <Border Style="{StaticResource Card}">
-                  <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="After the profile is assigned"/>
-                    <TextBlock Style="{StaticResource HintText}" Margin="2,0,0,10"
-                               Text="The community script performs all of these only after it has waited for profile assignment, so selecting any of them turns that wait on automatically."/>
-                    <CheckBox x:Name="AdvPreProvisionCheck" Content="Start pre-provisioning (presses the Windows key five times)"/>
-                    <CheckBox x:Name="AdvSysprepCheck" Content="Run sysprep /oobe /reboot"/>
-                    <CheckBox x:Name="AdvWipeCheck" Content="Send an Intune wipe to this device"/>
-                    <TextBlock x:Name="AdvWipeWarning" Foreground="{StaticResource ErrorBrush}" FontSize="11" TextWrapping="Wrap" Margin="28,2,0,0"
-                               Text="A wipe erases this device. It cannot be undone."/>
-
-                    <TextBlock Style="{StaticResource FieldLabel}" Text="CHANGE PRODUCT KEY (OPTIONAL)" Margin="2,16,0,6"/>
-                    <TextBox x:Name="AdvChangePkBox" Height="38"/>
-                    <TextBlock Style="{StaticResource HintText}" Text="Runs changepk.exe to upgrade the Windows edition, then restarts."/>
-                  </StackPanel>
-                </Border>
-
                 <Border Style="{StaticResource Card}">
                   <StackPanel>
                     <TextBlock Style="{StaticResource CardTitle}" Text="Tools"/>
@@ -858,7 +841,7 @@ $script:ApEmbeddedXaml['Dark'] = @'
     </Setter>
   </Style>
 
-  <!-- Destructive actions: wipe, delete-and-re-add. -->
+  <!-- Destructive actions: delete-and-re-add. -->
   <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
     <Setter Property="Foreground" Value="{StaticResource ErrorBrush}"/>
     <Setter Property="BorderBrush" Value="{StaticResource ErrorBrushDim}"/>
@@ -4766,13 +4749,19 @@ function Resolve-ApEngineScript {
 # encoded here. Getting any of them wrong produces a run that appears to succeed but
 # doesn't do what the tech asked:
 #
-#   1. -Reboot / -Wipe / -Sysprep / -preprov / -ChangePK are all nested inside
-#      `if ($Assign)` (line 2541). Without -Assign they are silently ignored.
+#   1. -Reboot is nested inside `if ($Assign)` (line 2541). Without -Assign it is
+#      silently ignored.
 #   2. With neither -delete nor -updatetag, an already-registered serial hits
 #      `Read-Host "Do you want to delete or update?"` (line 2346) and blocks forever
 #      behind a hidden console. -Force resolves it to "update" (line 2342).
 #   3. -identifier takes a completely separate code path (lines 2233-2270) that ignores
 #      GroupTag, AssignedUser, AssignedComputerName, AddToGroup, Assign and Reboot.
+#
+# The engine's other post-assignment switches (-Wipe, -Sysprep, -preprov, -ChangePK) are
+# deliberately never emitted. They were removed from the GUI because none of them could be
+# relied on from here: -Wipe lacks the Graph permission it needs and breaks on devices that
+# are not Intune-enrolled, -Sysprep and -ChangePK never check their exit codes, and -preprov
+# downloads an unsigned, unpinned executable from GitHub and runs it elevated.
 
 function New-ApRegistrationRequest {
     <#
@@ -4810,11 +4799,6 @@ function New-ApRegistrationRequest {
 
         # update | delete | skipcheck
         ExistingDevicePolicy = 'update'
-
-        Wipe                 = $false
-        Sysprep              = $false
-        PreProvision         = $false
-        ChangePK             = ''
 
         OutputFile           = ''
         Append               = $false
@@ -4869,14 +4853,10 @@ function Build-ApEngineArguments {
     $assignedUser = (Get-ApRequestValue $r 'AssignedUser' '').Trim()
     $computerName = (Get-ApRequestValue $r 'AssignedComputerName' '').Trim()
     $addToGroup   = (Get-ApRequestValue $r 'AddToGroup' '').Trim()
-    $changePk     = (Get-ApRequestValue $r 'ChangePK' '').Trim()
     $outputFile   = (Get-ApRequestValue $r 'OutputFile' '').Trim()
 
     $wait   = [bool](Get-ApRequestValue $r 'WaitForAssignment' $false)
     $reboot = [bool](Get-ApRequestValue $r 'Reboot' $false)
-    $wipe   = [bool](Get-ApRequestValue $r 'Wipe' $false)
-    $syspr  = [bool](Get-ApRequestValue $r 'Sysprep' $false)
-    $prepro = [bool](Get-ApRequestValue $r 'PreProvision' $false)
     $append = [bool](Get-ApRequestValue $r 'Append' $false)
     $partner = [bool](Get-ApRequestValue $r 'Partner' $false)
     $policy = Get-ApRequestValue $r 'ExistingDevicePolicy' 'update'
@@ -4930,9 +4910,6 @@ function Build-ApEngineArguments {
         if ($addToGroup)   { $warnings.Add('Add-to-group is ignored in Device Preparation (v2) mode; add the device to the policy''s Entra group afterwards.') }
         if ($wait)         { $warnings.Add('Profile-assignment wait does not apply in Device Preparation (v2) mode.') }
         if ($reboot)       { $warnings.Add('Reboot-when-assigned does not apply in Device Preparation (v2) mode.') }
-        if ($wipe -or $syspr -or $prepro -or $changePk) {
-            $warnings.Add('Post-registration actions (wipe / sysprep / pre-provision / product key) are only available in Autopilot v1 mode.')
-        }
 
         return [pscustomobject]@{
             Parameters = $p
@@ -4973,25 +4950,15 @@ function Build-ApEngineArguments {
     # harmless alongside -updatetag/-delete and guarantees the run never blocks.
     $p['Force'] = $true
 
-    # Constraint 1: these only execute inside `if ($Assign)`.
-    $needsAssign = $reboot -or $wipe -or $syspr -or $prepro -or [bool]$changePk
-
-    if ($wait -or $needsAssign) {
+    # Constraint 1: -Reboot only executes inside `if ($Assign)`.
+    if ($wait -or $reboot) {
         $p['Assign'] = $true
-        if ($needsAssign -and -not $wait) {
-            $notes.Add('Waiting for profile assignment was enabled automatically: the community script only performs post-registration actions after assignment completes.')
+        if ($reboot -and -not $wait) {
+            $notes.Add('Waiting for profile assignment was enabled automatically: the community script only restarts after assignment completes.')
         }
     }
 
     if ($reboot) { $p['Reboot'] = $true }
-    if ($wipe)   { $p['Wipe'] = $true }
-    if ($syspr)  { $p['Sysprep'] = $true }
-    if ($prepro) { $p['preprov'] = $true }
-    if ($changePk) { $p['ChangePK'] = $changePk }
-
-    if ($reboot -and ($wipe -or $syspr)) {
-        $warnings.Add('Reboot runs before wipe and sysprep in the community script, so those actions will not be reached. Choose one.')
-    }
 
     return [pscustomobject]@{
         Parameters = $p
@@ -5883,8 +5850,8 @@ function Stop-ApEngineRun {
     Terminates a run and its child processes.
 
     .DESCRIPTION
-    Uses taskkill /T because the engine may itself have started children (the
-    pre-provisioning helper, sysprep, changepk) that a plain Process.Kill would orphan.
+    Uses taskkill /T because any child processes the engine has started would be
+    orphaned by a plain Process.Kill.
     #>
     [CmdletBinding()]
     param(
@@ -7434,10 +7401,6 @@ function Get-ApUiRequest {
     if ($Operation -eq 'Register') {
         $request.WaitForAssignment = [bool]$el.WaitAssignCheck.IsChecked
         $request.Reboot = [bool]$el.RebootCheck.IsChecked
-        $request.Wipe = [bool]$el.AdvWipeCheck.IsChecked
-        $request.Sysprep = [bool]$el.AdvSysprepCheck.IsChecked
-        $request.PreProvision = [bool]$el.AdvPreProvisionCheck.IsChecked
-        $request.ChangePK = $el.AdvChangePkBox.Text
 
         $request.ExistingDevicePolicy =
             if ($el.PolicyDelete.IsChecked) { 'delete' }
@@ -7455,12 +7418,7 @@ function Test-ApDestructiveRequest {
     #>
     param([Parameter(Mandatory)]$Request)
 
-    return [bool](
-        $Request.Wipe -or
-        $Request.Sysprep -or
-        $Request.ChangePK -or
-        ($Request.ExistingDevicePolicy -eq 'delete')
-    )
+    return ($Request.ExistingDevicePolicy -eq 'delete')
 }
 
 # ============================ run lifecycle ============================
@@ -8009,17 +7967,10 @@ function Initialize-ApGui {
 
         if (Test-ApDestructiveRequest $request) {
             $detail = Get-ApPreviewCommand -Parameters $built.Parameters -ScriptPath (Split-Path -Leaf $script:ApEnginePath)
-            $lines = New-Object System.Collections.Generic.List[string]
-            if ($request.ExistingDevicePolicy -eq 'delete') {
-                $lines.Add('If this serial is already registered it will be deleted from Autopilot, Intune and Entra ID before being re-added.')
-            }
-            if ($request.Wipe) { $lines.Add('An Intune wipe will be sent to this device. All data on it will be erased.') }
-            if ($request.Sysprep) { $lines.Add('Sysprep will run and the device will restart into OOBE.') }
-            if ($request.ChangePK) { $lines.Add('The Windows product key will be changed and the device will restart.') }
-
             $proceed = Show-ApDialog -Title 'Confirm a destructive action' -Owner $script:ApWin `
                 -ShowCancel -Danger -ConfirmText 'Yes, continue' -ShowCopy `
-                -Message ($lines -join [Environment]::NewLine) -Detail $detail
+                -Message 'If this serial is already registered it will be deleted from Autopilot, Intune and Entra ID before being re-added.' `
+                -Detail $detail
             if (-not $proceed) { return }
         }
 
@@ -8248,10 +8199,6 @@ function Initialize-ApGui {
         Start-ApWindowsUpdate
     })
 
-    $el.AdvWipeCheck.Add_Click({ Sync-ApAdvancedWarnings })
-    $el.AdvSysprepCheck.Add_Click({ Sync-ApAdvancedWarnings })
-    Sync-ApAdvancedWarnings
-
     # ---------- logs page ----------
     # -Force: clicking Refresh is an explicit request for the session log, even if a run
     # report is currently on screen. The run's own log file on disk is unaffected.
@@ -8349,18 +8296,6 @@ function Initialize-ApGui {
     Write-ApLog 'GUI ready.'
 
     return $script:ApWin
-}
-
-function Sync-ApAdvancedWarnings {
-    <#
-    .SYNOPSIS
-    Shows the wipe warning only when a destructive option is actually selected.
-    #>
-    [CmdletBinding()]
-    param()
-
-    $el = $script:ApEl
-    $el.AdvWipeWarning.Visibility = if ($el.AdvWipeCheck.IsChecked) { 'Visible' } else { 'Collapsed' }
 }
 
 function Update-ApNetworkPill {

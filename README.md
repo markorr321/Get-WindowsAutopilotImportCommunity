@@ -20,7 +20,7 @@ It is a ground-up rewrite of [ugurkocde/AutoPilot_Import_GUI](https://github.com
 | Network check | Present but **never worked** — every probe called `Write-Output -ForegroundColor`, which is not a valid parameter, so all 29 checks threw and the errors were swallowed by `SilentlyContinue` | Rewritten: 26 endpoints probed concurrently in ~0.4 s, colour-coded results grid, latency, required vs optional |
 | Group tag | Free-text box, retyped every time | Editable dropdown with remembered history |
 | Already-registered device | Not handled — the engine's `Read-Host` prompt would hang behind the console | Explicit choice: update tag / delete and re-add / assume new |
-| Also supports | — | Assigned user, computer name, Entra group membership, offline export, wipe, sysprep, pre-provisioning, product key change, Autopilot diagnostics (local, or with Intune name resolution) |
+| Also supports | — | Assigned user, computer name, Entra group membership, offline export, Autopilot diagnostics (local, or with Intune name resolution) |
 | Logging | `C:\Autopilot_Import_GUI_log.txt` | `%ProgramData%\AutopilotImportGUI\Logs\` with an in-app Logs page |
 | Windows Update | Downloads the `PSWindowsUpdate` module from PSGallery | Uses the in-box Windows Update agent, so it works on a restricted OOBE network |
 
@@ -140,7 +140,7 @@ The tool elevates itself once at launch, so child engine runs inherit the token 
 ### Register
 Mode toggle, group tag (with history, hidden in Device Preparation mode), assigned user, computer name, Entra group, and the options that matter. **Preview command** renders the exact engine invocation without running anything — useful for verifying behaviour and for lifting into your own automation.
 
-Destructive combinations (delete-and-re-add, wipe, sysprep, product key change) require explicit confirmation showing the command that will run.
+Delete-and-re-add requires explicit confirmation showing the command that will run.
 
 ### Device
 Full inventory, plus offline export that never touches your tenant: hardware hash CSV (v1), device identifier CSV (v2), partner CSV format, and clipboard copies.
@@ -153,7 +153,7 @@ Probes the documented Autopilot, Intune, Entra, TPM attestation, activation and 
 ![Network check](assets/04-network.png)
 
 ### Advanced
-Post-assignment actions (pre-provisioning, sysprep, wipe, product key), Autopilot diagnostics, Windows Update, engine integrity verification, and a toggle to show the engine console.
+Autopilot diagnostics, Windows Update, engine integrity verification, and a toggle to show the engine console.
 
 Diagnostics reads this machine's ESP and enrolment state from the local event logs and registry. Tick **Resolve app and policy names from Intune** to add the script's `-Online` lookup, which signs in to Graph read-only (`DeviceManagementApps.Read.All`, `DeviceManagementConfiguration.Read.All`) and turns app, policy and script GUIDs into display names. It is off by default so the local read stays usable in OOBE, with no sign-in module and no browser prompt; the choice is remembered.
 
@@ -235,15 +235,15 @@ vendor\                                      pinned community scripts + VERSION.
 ### Tests
 
 ```powershell
-Invoke-Pester .\tests                                                   # 75 unit tests
-powershell.exe -STA -ExecutionPolicy Bypass -File tests\Test-Distribution.ps1   # 29 build checks
+Invoke-Pester .\tests                                                   # 91 unit tests
+powershell.exe -STA -ExecutionPolicy Bypass -File tests\Test-Distribution.ps1   # 43 build checks
 ```
 
 `build.ps1` runs the unit tests and refuses to produce a build if any fail.
 
 The unit tests pin down three engine behaviours that otherwise fail *silently* — see `src\Private\ArgumentBuilder.ps1` for the full reasoning:
 
-1. `-Reboot`, `-Wipe`, `-Sysprep`, `-preprov` and `-ChangePK` are nested inside `if ($Assign)`, so without `-Assign` they never execute. The builder forces `-Assign` on.
+1. `-Reboot` is nested inside `if ($Assign)`, so without `-Assign` it never executes. The builder forces `-Assign` on.
 2. An already-registered serial with neither `-delete` nor `-updatetag` hits a `Read-Host` prompt — fatal behind a hidden console. The builder always emits an explicit policy plus `-Force`.
 3. `-identifier` takes a separate code path that ignores group tag, assigned user, computer name, Entra group, assign and reboot.
 

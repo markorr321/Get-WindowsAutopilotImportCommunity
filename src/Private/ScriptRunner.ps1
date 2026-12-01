@@ -534,8 +534,8 @@ function Stop-ApEngineRun {
     Terminates a run and its child processes.
 
     .DESCRIPTION
-    Uses taskkill /T because the engine may itself have started children (the
-    pre-provisioning helper, sysprep, changepk) that a plain Process.Kill would orphan.
+    Uses taskkill /T because any child processes the engine has started would be
+    orphaned by a plain Process.Kill.
     #>
     [CmdletBinding()]
     param(

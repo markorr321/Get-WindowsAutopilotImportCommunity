@@ -8,13 +8,19 @@
 # encoded here. Getting any of them wrong produces a run that appears to succeed but
 # doesn't do what the tech asked:
 #
-#   1. -Reboot / -Wipe / -Sysprep / -preprov / -ChangePK are all nested inside
-#      `if ($Assign)` (line 2541). Without -Assign they are silently ignored.
+#   1. -Reboot is nested inside `if ($Assign)` (line 2541). Without -Assign it is
+#      silently ignored.
 #   2. With neither -delete nor -updatetag, an already-registered serial hits
 #      `Read-Host "Do you want to delete or update?"` (line 2346) and blocks forever
 #      behind a hidden console. -Force resolves it to "update" (line 2342).
 #   3. -identifier takes a completely separate code path (lines 2233-2270) that ignores
 #      GroupTag, AssignedUser, AssignedComputerName, AddToGroup, Assign and Reboot.
+#
+# The engine's other post-assignment switches (-Wipe, -Sysprep, -preprov, -ChangePK) are
+# deliberately never emitted. They were removed from the GUI because none of them could be
+# relied on from here: -Wipe lacks the Graph permission it needs and breaks on devices that
+# are not Intune-enrolled, -Sysprep and -ChangePK never check their exit codes, and -preprov
+# downloads an unsigned, unpinned executable from GitHub and runs it elevated.
 
 function New-ApRegistrationRequest {
     <#
@@ -52,11 +58,6 @@ function New-ApRegistrationRequest {
 
         # update | delete | skipcheck
         ExistingDevicePolicy = 'update'
-
-        Wipe                 = $false
-        Sysprep              = $false
-        PreProvision         = $false
-        ChangePK             = ''
 
         OutputFile           = ''
         Append               = $false
@@ -111,14 +112,10 @@ function Build-ApEngineArguments {
     $assignedUser = (Get-ApRequestValue $r 'AssignedUser' '').Trim()
     $computerName = (Get-ApRequestValue $r 'AssignedComputerName' '').Trim()
     $addToGroup   = (Get-ApRequestValue $r 'AddToGroup' '').Trim()
-    $changePk     = (Get-ApRequestValue $r 'ChangePK' '').Trim()
     $outputFile   = (Get-ApRequestValue $r 'OutputFile' '').Trim()
 
     $wait   = [bool](Get-ApRequestValue $r 'WaitForAssignment' $false)
     $reboot = [bool](Get-ApRequestValue $r 'Reboot' $false)
-    $wipe   = [bool](Get-ApRequestValue $r 'Wipe' $false)
-    $syspr  = [bool](Get-ApRequestValue $r 'Sysprep' $false)
-    $prepro = [bool](Get-ApRequestValue $r 'PreProvision' $false)
     $append = [bool](Get-ApRequestValue $r 'Append' $false)
     $partner = [bool](Get-ApRequestValue $r 'Partner' $false)
     $policy = Get-ApRequestValue $r 'ExistingDevicePolicy' 'update'
@@ -172,9 +169,6 @@ function Build-ApEngineArguments {
         if ($addToGroup)   { $warnings.Add('Add-to-group is ignored in Device Preparation (v2) mode; add the device to the policy''s Entra group afterwards.') }
         if ($wait)         { $warnings.Add('Profile-assignment wait does not apply in Device Preparation (v2) mode.') }
         if ($reboot)       { $warnings.Add('Reboot-when-assigned does not apply in Device Preparation (v2) mode.') }
-        if ($wipe -or $syspr -or $prepro -or $changePk) {
-            $warnings.Add('Post-registration actions (wipe / sysprep / pre-provision / product key) are only available in Autopilot v1 mode.')
-        }
 
         return [pscustomobject]@{
             Parameters = $p
@@ -215,25 +209,15 @@ function Build-ApEngineArguments {
     # harmless alongside -updatetag/-delete and guarantees the run never blocks.
     $p['Force'] = $true
 
-    # Constraint 1: these only execute inside `if ($Assign)`.
-    $needsAssign = $reboot -or $wipe -or $syspr -or $prepro -or [bool]$changePk
-
-    if ($wait -or $needsAssign) {
+    # Constraint 1: -Reboot only executes inside `if ($Assign)`.
+    if ($wait -or $reboot) {
         $p['Assign'] = $true
-        if ($needsAssign -and -not $wait) {
-            $notes.Add('Waiting for profile assignment was enabled automatically: the community script only performs post-registration actions after assignment completes.')
+        if ($reboot -and -not $wait) {
+            $notes.Add('Waiting for profile assignment was enabled automatically: the community script only restarts after assignment completes.')
         }
     }
 
     if ($reboot) { $p['Reboot'] = $true }
-    if ($wipe)   { $p['Wipe'] = $true }
-    if ($syspr)  { $p['Sysprep'] = $true }
-    if ($prepro) { $p['preprov'] = $true }
-    if ($changePk) { $p['ChangePK'] = $changePk }
-
-    if ($reboot -and ($wipe -or $syspr)) {
-        $warnings.Add('Reboot runs before wipe and sysprep in the community script, so those actions will not be reached. Choose one.')
-    }
 
     return [pscustomobject]@{
         Parameters = $p

@@ -196,7 +196,7 @@
     </Setter>
   </Style>
 
-  <!-- Destructive actions: wipe, delete-and-re-add. -->
+  <!-- Destructive actions: delete-and-re-add. -->
   <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
     <Setter Property="Foreground" Value="{StaticResource ErrorBrush}"/>
     <Setter Property="BorderBrush" Value="{StaticResource ErrorBrushDim}"/>

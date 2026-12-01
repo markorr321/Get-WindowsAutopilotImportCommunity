@@ -87,31 +87,8 @@ Describe 'Build-ApEngineArguments: -Assign coercion (community script line 2541)
         $result.Notes -join ' ' | Should -Match 'enabled automatically'
     }
 
-    It 'forces -Assign on for wipe, sysprep, pre-provision and product key' -ForEach @(
-        @{ Field = 'Wipe';         Value = $true;         Emitted = 'Wipe' }
-        @{ Field = 'Sysprep';      Value = $true;         Emitted = 'Sysprep' }
-        @{ Field = 'PreProvision'; Value = $true;         Emitted = 'preprov' }
-        @{ Field = 'ChangePK';     Value = 'XXXXX-XXXXX'; Emitted = 'ChangePK' }
-    ) {
-        $r = New-ApRegistrationRequest
-        $r[$Field] = $Value
-
-        $p = (Build-ApEngineArguments $r).Parameters
-
-        $p['Assign'] | Should -BeTrue
-        $p.Contains($Emitted) | Should -BeTrue
-    }
-
     It 'does not add -Assign for a plain registration' {
         (Build-ApEngineArguments (New-ApRegistrationRequest)).Parameters.Contains('Assign') | Should -BeFalse
-    }
-
-    It 'warns that reboot pre-empts wipe and sysprep' {
-        $r = New-ApRegistrationRequest
-        $r.Reboot = $true
-        $r.Wipe = $true
-
-        (Build-ApEngineArguments $r).Warnings -join ' ' | Should -Match 'will not be reached'
     }
 }
 
@@ -273,6 +250,31 @@ Describe 'Build-ApEngineArguments: retired operations' {
 
     It 'no longer carries an InputFile field' {
         (New-ApRegistrationRequest).Contains('InputFile') | Should -BeFalse
+    }
+
+    It 'no longer carries the post-assignment action fields' {
+        $r = New-ApRegistrationRequest
+        foreach ($field in 'Wipe', 'Sysprep', 'PreProvision', 'ChangePK') {
+            $r.Contains($field) | Should -BeFalse
+        }
+    }
+
+    It 'never emits -Wipe, -Sysprep, -preprov or -ChangePK, even if a caller asks' {
+        # The engine still accepts these switches, so guard the builder: a stale config or
+        # caller must not be able to send a wipe or download the pre-provisioning helper.
+        $r = New-ApRegistrationRequest
+        $r['Wipe'] = $true
+        $r['Sysprep'] = $true
+        $r['PreProvision'] = $true
+        $r['ChangePK'] = 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX'
+
+        $p = (Build-ApEngineArguments $r).Parameters
+
+        foreach ($switch in 'Wipe', 'Sysprep', 'preprov', 'ChangePK') {
+            $p.Contains($switch) | Should -BeFalse
+        }
+        # Nothing else asked for the assignment wait, so it must not be forced on either.
+        $p.Contains('Assign') | Should -BeFalse
     }
 }
 

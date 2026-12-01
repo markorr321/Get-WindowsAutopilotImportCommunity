@@ -3,6 +3,38 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Removed
+
+- **The "After the profile is assigned" card on the Advanced page** (start pre-provisioning,
+  run sysprep, send an Intune wipe, change product key). None of the four could be relied on,
+  and all of them run inside the vendored engine, which is kept byte-exact and so cannot be
+  fixed here:
+
+  - **Intune wipe** called Graph's `wipe` action with only
+    `DeviceManagementManagedDevices.ReadWrite.All`; the action requires
+    `DeviceManagementManagedDevices.PrivilegedOperations.All`, so it returned 403 unless that
+    permission had already been consented for the Graph PowerShell app. It also looked the
+    device up by serial and used the result directly: a device not yet enrolled in Intune
+    produced `managedDevices//wipe`, and several records with one serial produced a malformed
+    URL. The failure then surfaced as "Sign-in to Microsoft Graph failed", which was wrong.
+  - **Pre-provisioning** downloaded `windowskey-autoit.exe` from the `main` branch of the
+    upstream GitHub repository at run time and executed it elevated. The file is unsigned and
+    unpinned, which bypassed the SHA256 and Authenticode checks applied to the engine itself.
+    Five Windows-key presses also only do anything at the OOBE screen.
+  - **Sysprep** started without waiting and ignored the exit code, so a sysprep that refused
+    to run still reported success.
+  - **Product key** ran `changepk.exe` and then restarted unconditionally, so a mistyped key
+    restarted the device with nothing changed and no error.
+  - Combinations were unsafe: sysprep runs asynchronously, so pairing it with a product key
+    change let the forced restart interrupt sysprep mid-run.
+
+  `Build-ApEngineArguments` no longer reads these fields and never emits `-Wipe`, `-Sysprep`,
+  `-preprov` or `-ChangePK`, even if a caller supplies them; a unit test holds that line.
+  Delete-and-re-add still asks for confirmation. Restart once the profile is assigned
+  (Register page) is unaffected.
+
 ## [1.3.0] - 2026-07-27
 
 ### Fixed

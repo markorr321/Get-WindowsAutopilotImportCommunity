@@ -460,10 +460,6 @@ function Get-ApUiRequest {
     if ($Operation -eq 'Register') {
         $request.WaitForAssignment = [bool]$el.WaitAssignCheck.IsChecked
         $request.Reboot = [bool]$el.RebootCheck.IsChecked
-        $request.Wipe = [bool]$el.AdvWipeCheck.IsChecked
-        $request.Sysprep = [bool]$el.AdvSysprepCheck.IsChecked
-        $request.PreProvision = [bool]$el.AdvPreProvisionCheck.IsChecked
-        $request.ChangePK = $el.AdvChangePkBox.Text
 
         $request.ExistingDevicePolicy =
             if ($el.PolicyDelete.IsChecked) { 'delete' }
@@ -481,12 +477,7 @@ function Test-ApDestructiveRequest {
     #>
     param([Parameter(Mandatory)]$Request)
 
-    return [bool](
-        $Request.Wipe -or
-        $Request.Sysprep -or
-        $Request.ChangePK -or
-        ($Request.ExistingDevicePolicy -eq 'delete')
-    )
+    return ($Request.ExistingDevicePolicy -eq 'delete')
 }
 
 # ============================ run lifecycle ============================
@@ -1035,17 +1026,10 @@ function Initialize-ApGui {
 
         if (Test-ApDestructiveRequest $request) {
             $detail = Get-ApPreviewCommand -Parameters $built.Parameters -ScriptPath (Split-Path -Leaf $script:ApEnginePath)
-            $lines = New-Object System.Collections.Generic.List[string]
-            if ($request.ExistingDevicePolicy -eq 'delete') {
-                $lines.Add('If this serial is already registered it will be deleted from Autopilot, Intune and Entra ID before being re-added.')
-            }
-            if ($request.Wipe) { $lines.Add('An Intune wipe will be sent to this device. All data on it will be erased.') }
-            if ($request.Sysprep) { $lines.Add('Sysprep will run and the device will restart into OOBE.') }
-            if ($request.ChangePK) { $lines.Add('The Windows product key will be changed and the device will restart.') }
-
             $proceed = Show-ApDialog -Title 'Confirm a destructive action' -Owner $script:ApWin `
                 -ShowCancel -Danger -ConfirmText 'Yes, continue' -ShowCopy `
-                -Message ($lines -join [Environment]::NewLine) -Detail $detail
+                -Message 'If this serial is already registered it will be deleted from Autopilot, Intune and Entra ID before being re-added.' `
+                -Detail $detail
             if (-not $proceed) { return }
         }
 
@@ -1274,10 +1258,6 @@ function Initialize-ApGui {
         Start-ApWindowsUpdate
     })
 
-    $el.AdvWipeCheck.Add_Click({ Sync-ApAdvancedWarnings })
-    $el.AdvSysprepCheck.Add_Click({ Sync-ApAdvancedWarnings })
-    Sync-ApAdvancedWarnings
-
     # ---------- logs page ----------
     # -Force: clicking Refresh is an explicit request for the session log, even if a run
     # report is currently on screen. The run's own log file on disk is unaffected.
@@ -1375,18 +1355,6 @@ function Initialize-ApGui {
     Write-ApLog 'GUI ready.'
 
     return $script:ApWin
-}
-
-function Sync-ApAdvancedWarnings {
-    <#
-    .SYNOPSIS
-    Shows the wipe warning only when a destructive option is actually selected.
-    #>
-    [CmdletBinding()]
-    param()
-
-    $el = $script:ApEl
-    $el.AdvWipeWarning.Visibility = if ($el.AdvWipeCheck.IsChecked) { 'Visible' } else { 'Collapsed' }
 }
 
 function Update-ApNetworkPill {
