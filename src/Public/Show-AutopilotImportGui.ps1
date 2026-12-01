@@ -20,7 +20,7 @@ $script:ApPendingV2Reboot = $false
 # the session log from overwriting a report the operator is still reading.
 $script:ApLogsShowingRun = $false
 $script:ApEnginePath = $null
-$script:ApAppVersion = '1.3.0'
+$script:ApAppVersion = '1.4.0'
 $script:ApAuthor = 'Mark Orr'
 $script:ApAuthorHandle = '@markorr321'
 $script:ApAuthorSite = 'https://orr365.tools'

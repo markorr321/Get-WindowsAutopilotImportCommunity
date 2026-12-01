@@ -1,5 +1,5 @@
 ﻿<#PSScriptInfo
-.VERSION 1.3.0
+.VERSION 1.4.0
 .GUID 6f2b9c14-8d3e-4a71-9c5f-1b0e7a4d2c98
 .AUTHOR Mark Orr
 .COMPANYNAME orr365.tools
@@ -8,7 +8,7 @@
 .LICENSEURI https://github.com/markorr321/Get-WindowsAutopilotImportCommunity/blob/main/LICENSE
 .PROJECTURI https://github.com/markorr321/Get-WindowsAutopilotImportCommunity
 .RELEASENOTES
-1.3.0 Single-file build. Autopilot v1 and v2 (Device Preparation) support.
+1.4.0 Single-file build. Autopilot v1 and v2 (Device Preparation) support.
 #>
 
 <#
@@ -59,7 +59,7 @@ Website : https://orr365.tools
 License : MIT
 
 GENERATED FILE. Do not edit by hand: change the sources under src\ and re-run build.ps1.
-Built 2026-12-01 04:20:40 with engine v5.0.16.
+Built 2026-12-01 05:05:12 with engine v5.0.16.
 
 Autopilot engine: get-windowsautopilotinfocommunity.ps1 (c) Andrew S Taylor, MIT, embedded
 unmodified with its Authenticode signature intact.
@@ -6961,7 +6961,7 @@ $script:ApPendingV2Reboot = $false
 # the session log from overwriting a report the operator is still reading.
 $script:ApLogsShowingRun = $false
 $script:ApEnginePath = $null
-$script:ApAppVersion = '1.3.0'
+$script:ApAppVersion = '1.4.0'
 $script:ApAuthor = 'Mark Orr'
 $script:ApAuthorHandle = '@markorr321'
 $script:ApAuthorSite = 'https://orr365.tools'
