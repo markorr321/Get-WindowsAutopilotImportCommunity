@@ -1,170 +1,164 @@
 # Autopilot Import GUI (Community)
 
-**by [Mark Orr](https://github.com/markorr321) · [orr365.tools](https://orr365.tools)**
+[![PowerShell Gallery](https://img.shields.io/powershellgallery/v/Get-WindowsAutopilotImportGUICommunity?label=PowerShell%20Gallery&cacheSeconds=1800)](https://www.powershellgallery.com/packages/Get-WindowsAutopilotImportGUICommunity)
+[![Downloads](https://img.shields.io/powershellgallery/dt/Get-WindowsAutopilotImportGUICommunity?label=downloads&cacheSeconds=1800)](https://www.powershellgallery.com/packages/Get-WindowsAutopilotImportGUICommunity)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-A graphical front end for [Andrew S Taylor's Windows Autopilot Community script](https://github.com/andrew-s-taylor/WindowsAutopilotInfo), supporting **both Autopilot v1 (hardware hash) and Autopilot v2 (Device Preparation identifiers)**.
+Register Windows devices with Autopilot from a window instead of the command line. It is a graphical front end for Andrew S Taylor's [Windows Autopilot Community script](https://github.com/andrew-s-taylor/WindowsAutopilotInfo), and supports both **Autopilot v1** (hardware hash) and **Autopilot v2** (Device Preparation).
 
-It is a ground-up rewrite of [ugurkocde/AutoPilot_Import_GUI](https://github.com/ugurkocde/AutoPilot_Import_GUI), which wrapped Michael Niehaus' original `Get-WindowsAutoPilotInfo` and therefore supported v1 only.
+By [Mark Orr](https://github.com/markorr321) · [orr365.tools](https://orr365.tools) · [apigc.orr365.tech](https://apigc.orr365.tech)
 
 ![Register page](assets/01-register-v1.png)
 
 ---
 
-## Why a rewrite
+## Quick start
 
-| | Original GUI | This tool |
-|---|---|---|
-| Engine | `Get-WindowsAutoPilotInfo` (v1 only) | `get-windowsautopilotinfocommunity.ps1` v5.0.17 (**v1 + v2**) |
-| Window | Fixed 399×636, absolute pixel positioning | Resizable, `Grid`-based, sidebar navigation |
-| Feedback | Spawns separate console windows | Output streamed into the window with **staged progress** and a **cancel** button |
-| Network check | Present but **never worked** — every probe called `Write-Output -ForegroundColor`, which is not a valid parameter, so all 29 checks threw and the errors were swallowed by `SilentlyContinue` | Rewritten: 26 endpoints probed concurrently in ~0.4 s, colour-coded results grid, latency, required vs optional |
-| Group tag | Free-text box, retyped every time | Editable dropdown with remembered history |
-| Already-registered device | Not handled — the engine's `Read-Host` prompt would hang behind the console | Explicit choice: update tag / delete and re-add / assume new |
-| Also supports | — | Assigned user, computer name, Entra group membership, offline export, Autopilot diagnostics (local, or with Intune name resolution) |
-| Logging | `C:\Autopilot_Import_GUI_log.txt` | `%ProgramData%\AutopilotImportGUI\Logs\` with an in-app Logs page |
-| Windows Update | Downloads the `PSWindowsUpdate` module from PSGallery | Uses the in-box Windows Update agent, so it works on a restricted OOBE network |
+On a new device at the Windows setup screens (OOBE), press <kbd>Shift</kbd>+<kbd>F10</kbd> to open a command prompt, then run:
+
+```powershell
+powershell
+Set-ExecutionPolicy Bypass -Force
+Install-Script Get-WindowsAutopilotImportGUICommunity -Force
+Get-WindowsAutopilotImportGUICommunity.ps1
+```
+
+If you are asked to install the NuGet provider, answer **Y**.
+
+The app opens. Add a group tag if you use one, click **Register this device**, and sign in with an account that can import devices into Autopilot. By default the app uploads the device, waits for Intune to assign a deployment profile, then restarts the device so it can enroll.
+
+On a device that is already set up, run the last three commands in an elevated Windows PowerShell window.
 
 ---
 
-## Autopilot v1 vs v2
+## What it does
 
-The mode toggle is not cosmetic — the two paths are mutually exclusive in the engine.
-
-**Autopilot v1** uploads the 4K hardware hash to `windowsAutopilotDeviceIdentities`. Group tag, assigned user, computer name, Entra group and profile-assignment waiting all apply. Requires administrator rights, and many virtual machines cannot produce a hash at all.
-
-**Autopilot v2 (Device Preparation)** imports a `Manufacturer,Model,Serial` identifier to `importedDeviceIdentities`. No hardware hash is needed, so it works on VMs. Devices are targeted by the **Entra security group on your Device Preparation policy**, not by a group tag — so group tag, assigned user, computer name, Entra group and assignment waiting do not apply, and the whole Registration details card is hidden in this mode rather than shown dimmed.
-
-v2 gets its own restart controls, because the engine cannot provide them — its `-Reboot` only runs inside the assignment wait that the identifier path never reaches. The GUI performs the restart itself:
-
-- **Restart now** — a button beside Register. Usually what you want: import the identifier, add the device to the policy's Entra group, then come back and press it.
-- **Restart this device after the identifier is imported** — a checkbox, for when the device is already in that group. Fires only on a clean run, never after a failure or a cancel.
-
-Either way, restart only once the device is a member of the Entra group targeted by your Device Preparation policy; otherwise it returns to OOBE before the policy can apply.
-
-![Device Preparation mode](assets/02-register-v2.png)
-
-If this machine cannot produce a hardware hash, the tool defaults to v2 and says why.
+- **Registers the device** with Autopilot v1 (uploads the hardware hash) or Autopilot v2 (imports the Device Preparation identifier). If the device cannot produce a hash, as most virtual machines cannot, it switches to v2 and says why.
+- **Sets the details** you need: group tag (remembered between runs), assigned user, computer name and Entra group.
+- **Waits for the profile** to be assigned and restarts the device once it is, but only after a run that succeeded.
+- **Handles devices that are already registered:** update the group tag, delete and re-add, or treat it as new.
+- **Shows progress in the window**, with the engine's output streamed live and a **Cancel** button.
+- **Checks the network**: probes the Autopilot, Intune, Entra, activation and update endpoints and shows what is blocked.
+- **Exports offline**: saves the hash or identifier to CSV without touching your tenant.
+- **Runs Autopilot diagnostics and Windows Update** from the Advanced page.
+- **Ships as one file.** The window, theme and engine are all embedded. Andrew Taylor's scripts are included unmodified, so their digital signatures stay valid, and you can check them from the Advanced page.
 
 ---
 
 ## Requirements
 
-- Windows 10/11, **Windows PowerShell 5.1** (not PowerShell 7 — the engine runs in Windows PowerShell, and the tool installs `Microsoft.Graph.Authentication` 2.9.1 for it when no working copy is present)
-- Administrator rights (the hardware hash lives in a CIM class that standard users cannot read)
-- An account that can register Autopilot devices in your tenant
+- Windows 10 or 11. It works at OOBE through <kbd>Shift</kbd>+<kbd>F10</kbd>, but not in WinPE, which has no WPF.
+- **Windows PowerShell 5.1** (`powershell.exe`), not PowerShell 7. The engine runs in Windows PowerShell. If it has no working copy of `Microsoft.Graph.Authentication`, the app installs version 2.9.1 on first sign-in.
+- Administrator rights, which are needed to read the hardware hash. The app asks once when it starts.
+- An account that can import devices into Autopilot, such as an Intune Administrator.
+- Internet access to sign in and upload the device.
 
-The engine requests these delegated Graph scopes on first sign-in:
+<details>
+<summary>Microsoft Graph permissions</summary>
+
+The engine requests these delegated scopes when you sign in:
 
 ```
 Device.ReadWrite.All
 DeviceManagementManagedDevices.ReadWrite.All
 DeviceManagementServiceConfig.ReadWrite.All
 DeviceManagementScripts.ReadWrite.All
-Group.ReadWrite.All            (only when adding to an Entra group)
-GroupMember.ReadWrite.All      (only when adding to an Entra group)
+Group.ReadWrite.All            (only when adding the device to an Entra group)
+GroupMember.ReadWrite.All      (only when adding the device to an Entra group)
 ```
 
-Diagnostics run entirely locally by default. Only if you tick **Resolve app and policy names from Intune** does that page sign in, and then read-only:
+Diagnostics run locally and need no sign-in. Only if you tick **Resolve app and policy names from Intune** does the diagnostics run sign in, and then read-only:
 
 ```
 DeviceManagementApps.Read.All
 DeviceManagementConfiguration.Read.All
 ```
 
-Does not work in **WinPE** (no WPF). It does work in full Windows **OOBE** via <kbd>Shift</kbd>+<kbd>F10</kbd>.
+</details>
 
 ---
 
-## Install from the PowerShell Gallery
+## Other ways to run it
 
-[![PowerShell Gallery](https://img.shields.io/powershellgallery/v/Get-WindowsAutopilotImportGUICommunity?label=PowerShell%20Gallery&cacheSeconds=1800)](https://www.powershellgallery.com/packages/Get-WindowsAutopilotImportGUICommunity)
-[![Downloads](https://img.shields.io/powershellgallery/dt/Get-WindowsAutopilotImportGUICommunity?label=downloads&cacheSeconds=1800)](https://www.powershellgallery.com/packages/Get-WindowsAutopilotImportGUICommunity)
+### From a USB stick
 
-```powershell
-Install-Script -Name Get-WindowsAutopilotImportGUICommunity -Scope AllUsers -Force
-Get-WindowsAutopilotImportGUICommunity.ps1
-```
-
-`Install-Script` puts it in `C:\Program Files\WindowsPowerShell\Scripts`, which is on `PATH`.
-
-On a **fresh VM** the Gallery itself usually needs bootstrapping first — a clean Windows image
-has no NuGet provider and treats PSGallery as untrusted, and those prompts are easy to miss:
-
-```powershell
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force
-Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
-Install-Script -Name Get-WindowsAutopilotImportGUICommunity -Scope AllUsers -Force
-```
-
-> Run all of this in **Windows PowerShell 5.1** (`powershell.exe`), not PowerShell 7. Launching
-> from a PS7 terminal leaks PS7's `PSModulePath` into child processes; the tool corrects for
-> that, but 5.1 avoids the problem entirely.
-
-A VM is a good test target precisely because most VMs cannot produce a hardware hash, so the
-tool detects that and defaults to **Device Preparation (v2)**, which does not need one.
-
-## Quick start
-
-Everything is embedded in one file — the window, the theme, and the engine itself. Copy `dist\Get-WindowsAutopilotImportGUICommunity.ps1` to a USB stick and run it:
-
-```powershell
-powershell.exe -ExecutionPolicy Bypass -File .\Get-WindowsAutopilotImportGUICommunity.ps1
-```
-
-In OOBE, press <kbd>Shift</kbd>+<kbd>F10</kbd>, then:
+Everything is in one file, so you can skip the Gallery. Copy [`dist/Get-WindowsAutopilotImportGUICommunity.ps1`](dist/Get-WindowsAutopilotImportGUICommunity.ps1) to a USB stick, then at the <kbd>Shift</kbd>+<kbd>F10</kbd> prompt run:
 
 ```cmd
 powershell -ExecutionPolicy Bypass -File D:\Get-WindowsAutopilotImportGUICommunity.ps1
 ```
 
-Optional parameters:
+Registering still needs internet access to sign in.
+
+### Launch options
+
+| Parameter | What it does |
+|---|---|
+| `-GroupTag <tag>` | Pre-fills the group tag |
+| `-Mode v1` or `-Mode v2` | Starts in Autopilot v1 or v2 mode |
+| `-AssignedUser <upn>` | Pre-fills the assigned user |
+| `-NoElevate` | Skips the administrator prompt. The hardware hash is then unavailable. |
 
 ```powershell
-# Pre-fill the group tag and start in v1 mode
-.\Get-WindowsAutopilotImportGUICommunity.ps1 -GroupTag FINANCE -Mode v1
-
-# Device preparation, pre-filled assigned user
-.\Get-WindowsAutopilotImportGUICommunity.ps1 -Mode v2 -AssignedUser user@contoso.com
-
-# Skip the elevation prompt (hash will be unavailable)
-.\Get-WindowsAutopilotImportGUICommunity.ps1 -NoElevate
+Get-WindowsAutopilotImportGUICommunity.ps1 -GroupTag FINANCE -Mode v1
 ```
-
-The tool elevates itself once at launch, so child engine runs inherit the token and the technician sees a single UAC prompt per session.
 
 ---
 
-## What each page does
+## Autopilot v1 or v2
+
+The mode switch on the Register page chooses between two separate paths in the engine.
+
+| | Autopilot v1 | Autopilot v2 (Device Preparation) |
+|---|---|---|
+| Uploads | The 4K hardware hash | Manufacturer, model and serial number |
+| Devices are targeted by | Group tag and deployment profile | The Entra security group on your Device Preparation policy |
+| Group tag, assigned user, computer name, Entra group | Available | Not used, so hidden |
+| Virtual machines | Often cannot produce a hash | Work |
+| Restart | Optional, once the profile is assigned | **Restart now** button, or restart after the import |
+
+![Device Preparation mode](assets/02-register-v2.png)
+
+For v2, restart only once the device is a member of the Entra group your Device Preparation policy targets. Otherwise it returns to OOBE before the policy can apply. That is why there are two options:
+
+- **Restart now**, a button beside Register. Import the identifier, add the device to the group, then press it.
+- **Restart this device after the identifier is imported**, a checkbox for when the device is already in the group. It only restarts after a run that succeeded.
+
+---
+
+## The pages
 
 ### Register
-Mode toggle, group tag (with history, hidden in Device Preparation mode), assigned user, computer name, Entra group, and the options that matter. **Preview command** renders the exact engine invocation without running anything — useful for verifying behaviour and for lifting into your own automation.
 
-Delete-and-re-add requires explicit confirmation showing the command that will run.
+Choose the mode, then fill in the group tag, assigned user, computer name and Entra group as needed. **Preview command** shows the exact engine command without running it, which is useful for checking what will happen or for your own scripts. Deleting and re-adding an existing device asks for confirmation first.
 
-**Restart this device once the profile is assigned** waits for assignment, then the tool restarts the device itself, and only after a run that succeeded. It does not pass the engine's `-Reboot`, which would also restart after a timeout or a failed import and leave the device at OOBE unregistered.
+**Restart this device once the profile is assigned** waits for the assignment, then the app restarts the device itself, and only after a successful run. It does not use the engine's own `-Reboot`, which also restarts after a timeout or a failed import and would leave the device at OOBE unregistered.
 
 ### Device
-Full inventory, plus offline export that never touches your tenant: hardware hash CSV (v1), device identifier CSV (v2), partner CSV format, and clipboard copies.
+
+The device's full inventory, plus offline exports that never touch your tenant: hardware hash CSV (v1), device identifier CSV (v2), the partner CSV format, and copy to clipboard.
 
 ![Device page](assets/03-device.png)
 
 ### Network check
-Probes the documented Autopilot, Intune, Entra, TPM attestation, activation and update endpoints on TCP 443, concurrently. Failures sort to the top; required failures are red, optional ones amber.
+
+Tests the documented Autopilot, Intune, Entra, TPM attestation, activation and update endpoints on port 443, all at once. Failures sort to the top: required ones in red, optional ones in amber.
 
 ![Network check](assets/04-network.png)
 
 ### Advanced
-Autopilot diagnostics, Windows Update, engine integrity verification, and a toggle to show the engine console.
 
-Diagnostics reads this machine's ESP and enrolment state from the local event logs and registry. Tick **Resolve app and policy names from Intune** to add the script's `-Online` lookup, which signs in to Graph read-only (`DeviceManagementApps.Read.All`, `DeviceManagementConfiguration.Read.All`) and turns app, policy and script GUIDs into display names. It is off by default so the local read stays usable in OOBE, with no sign-in module and no browser prompt; the choice is remembered.
+- **Run Autopilot diagnostics** reads this device's enrollment status from its local event logs and registry. Tick **Resolve app and policy names from Intune** to show apps, policies and scripts by name instead of by ID. That option signs in to Graph read-only and is off by default, so diagnostics work at OOBE with no sign-in.
+- **Install Windows updates** uses Windows' built-in update agent, so it works on a restricted OOBE network with no module download.
+- **Verify engine integrity** checks the engine's digital signature and its checksum against the pinned version.
+- **Repair sign-in module** reinstalls `Microsoft.Graph.Authentication` for all users.
+- **Show the engine console window** helps if a run appears to stall.
 
 ![Advanced page](assets/05-advanced.png)
 
 ### Logs
-The whole session, including the full output of each engine run, with the log file path and a copy button. Engine output is rendered through the formatter, so tabular sections such as the diagnostics **observed timeline** arrive as readable tables rather than object type names, and each run also writes a standalone log file whose path is reported at the end.
 
-A finished run stays on screen until you press **Refresh**, and both scrollbars work, so a long report can actually be read.
+The whole session, including the full output of each run, with the log file path and a copy button. Logs are saved to `%ProgramData%\AutopilotImportGUI\Logs\`.
 
 ![Logs page](assets/06-logs.png)
 
@@ -172,7 +166,7 @@ A finished run stays on screen until you press **Refresh**, and both scrollbars 
 
 ## Configuration
 
-`config.json` is read from next to the script first, then `%ProgramData%\AutopilotImportGUI\`. Ship a preconfigured one on your USB stick to pre-populate site group tags:
+The app reads `config.json` from the folder it runs from first, then from `%ProgramData%\AutopilotImportGUI\`. Put one on your USB stick to pre-load your group tags and defaults:
 
 ```json
 {
@@ -187,77 +181,40 @@ A finished run stays on screen until you press **Refresh**, and both scrollbars 
 }
 ```
 
-`existingDevicePolicy` is `update`, `delete` or `skipcheck`. Set `connectivityEndpoints` to an array of `{ Category, Name, Host, Port, Required }` to replace the built-in endpoint list. Set `diagnosticsOnline` to `true` to have the Advanced page's diagnostics run default to `-Online`.
+- `existingDevicePolicy` is `update`, `delete` or `skipcheck`.
+- `diagnosticsOnline: true` makes diagnostics resolve names from Intune by default.
+- `connectivityEndpoints` replaces the built-in network check list. Give it an array of `{ Category, Name, Host, Port, Required }`.
 
 ---
 
-## Building from source
+## Compared with the original GUI
 
-```powershell
-.\build.ps1                        # runs tests, then emits dist\*.ps1
-.\build.ps1 -SkipTests             # skip the Pester gate
-.\build.ps1 -UpdateVendorManifest  # after refreshing vendor\ from upstream
-```
+This is a ground-up rewrite of [ugurkocde/AutoPilot_Import_GUI](https://github.com/ugurkocde/AutoPilot_Import_GUI), which wrapped Michael Niehaus' original `Get-WindowsAutoPilotInfo` and so supported v1 only.
 
-### Publishing
+| | Original GUI | This tool |
+|---|---|---|
+| Engine | `Get-WindowsAutoPilotInfo` (v1 only) | `get-windowsautopilotinfocommunity.ps1` 5.0.17 (v1 and v2) |
+| Window | Fixed size | Resizable, with sidebar navigation |
+| Progress | Separate console windows | Live output in the window, with progress stages and Cancel |
+| Network check | Present, but every check failed silently | 26 endpoints checked at once, with results in a colour-coded grid |
+| Group tag | Typed every time | Drop-down that remembers previous tags |
+| Already-registered device | The engine's hidden prompt hung the run | Update the tag, delete and re-add, or treat as new |
+| Extras | None | Assigned user, computer name, Entra group, offline export, diagnostics |
+| Windows Update | Downloads the `PSWindowsUpdate` module | Uses the built-in update agent |
 
-```powershell
-# Windows PowerShell 5.1 only: Publish-Script is PowerShellGet v2.
-powershell.exe -File .\publish.ps1 -WhatIf          # validate everything, upload nothing
-powershell.exe -File .\publish.ps1 -ApiKey 'oy2...' # publish
-```
+---
 
-`publish.ps1` refuses to upload unless the build is current: it re-runs the distribution smoke
-test, checks that `dist` is newer than everything in `src\` and `vendor\`, confirms the built
-version matches `$script:ApAppVersion` in the sources, and verifies the version is newer than
-what is already on the Gallery. A published version can only be unlisted, never replaced, so
-these checks run before anything is sent.
+## Contributing
 
-To release a new version, bump `$script:ApAppVersion` in
-[src\Public\Show-AutopilotImportGui.ps1](src/Public/Show-AutopilotImportGui.ps1) — the build
-reads it and stamps `PSScriptInfo`, the About card and the sidebar from that one place.
-
-The build inlines both XAML documents and embeds each vendored script as base64 of its **exact bytes** — never re-encoded text — so Andrew Taylor's Authenticode signature survives. The checksum is round-trip verified at build time and again at runtime.
-
-### Layout
-
-```
-Get-WindowsAutopilotImportGUICommunity.ps1   development entry point (dot-sources src\)
-build.ps1                                    -> dist\ single self-contained script
-src\Views\MainWindow.xaml                    window; @THEME@ token receives the theme
-src\Themes\Dark.xaml                         palette and control templates
-src\Private\ArgumentBuilder.ps1              UI state -> engine parameters (pure, tested)
-src\Private\ProgressParser.ps1               engine output -> progress state (pure, tested)
-src\Private\ScriptRunner.ps1                 child process, live log tail, cancel
-src\Private\Connectivity.ps1                 endpoint list + concurrent probes
-src\Public\Show-AutopilotImportGui.ps1       window construction and wiring
-vendor\                                      pinned community scripts + VERSION.json
-```
-
-### Tests
-
-```powershell
-Invoke-Pester .\tests                                                   # 127 unit tests
-powershell.exe -STA -ExecutionPolicy Bypass -File tests\Test-Distribution.ps1   # 44 build checks
-```
-
-`build.ps1` runs the unit tests and refuses to produce a build if any fail.
-
-The unit tests pin down three engine behaviours that otherwise fail *silently* — see `src\Private\ArgumentBuilder.ps1` for the full reasoning:
-
-1. `-Reboot` is nested inside `if ($Assign)`, and in engine 5.0.17 it also fires after a timeout or a failed import. The builder never emits it: a requested restart forces `-Assign` on, and the GUI restarts the device itself after a successful run.
-2. An already-registered serial with neither `-delete` nor `-updatetag` hits a `Read-Host` prompt — fatal behind a hidden console. The builder always emits an explicit policy plus `-Force`.
-3. `-identifier` takes a separate code path that ignores group tag, assigned user, computer name, Entra group, assign and reboot.
-
-`Test-Distribution.ps1` additionally proves the embedded engine still reports a **Valid** Authenticode signature after the base64 round-trip, signed by the publisher recorded in `vendor\VERSION.json`.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for building from source, the tests and the project layout. Changes between versions are in the [CHANGELOG](CHANGELOG.md).
 
 ---
 
 ## Credits
 
-- **Author:** Mark Orr — [@markorr321](https://github.com/markorr321) · [orr365.tools](https://orr365.tools)
-- **Engine:** [`get-windowsautopilotinfocommunity.ps1`](https://github.com/andrew-s-taylor/WindowsAutopilotInfo) and `Get-AutopilotDiagnosticsCommunity.ps1` © Andrew S Taylor, MIT. Vendored unmodified; see `vendor\VERSION.json` for the pinned commit and checksums.
-- **Original concept:** [AutoPilot_Import_GUI](https://github.com/ugurkocde/AutoPilot_Import_GUI) © 2023 Ugur Koc, MIT. No code from it is redistributed here.
-- The community script itself derives from Microsoft's `Get-WindowsAutoPilotInfo` by Michael Niehaus.
+- **Author:** Mark Orr, [@markorr321](https://github.com/markorr321) · [orr365.tools](https://orr365.tools)
+- **Engine:** [`get-windowsautopilotinfocommunity.ps1`](https://github.com/andrew-s-taylor/WindowsAutopilotInfo) and `Get-AutopilotDiagnosticsCommunity.ps1` © Andrew S Taylor, MIT. Included unmodified. See [`vendor/VERSION.json`](vendor/VERSION.json) for the pinned versions and checksums.
+- **Original concept:** [AutoPilot_Import_GUI](https://github.com/ugurkocde/AutoPilot_Import_GUI) © 2023 Ugur Koc, MIT. No code from it is included here.
+- The community script derives from Microsoft's `Get-WindowsAutoPilotInfo` by Michael Niehaus.
 
-MIT licensed — see [LICENSE](LICENSE).
+MIT licensed. See [LICENSE](LICENSE).
