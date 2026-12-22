@@ -457,35 +457,6 @@
             margin: -0.5rem 0 0.5rem;
         }
 
-        /* ─── Parameters ─── */
-        .params-table {
-            width: 100%;
-            max-width: 720px;
-            margin: 0 auto;
-            border-collapse: collapse;
-        }
-
-        .params-table th {
-            text-align: left;
-            padding: 0.8rem 1rem;
-            border-bottom: 2px solid var(--border);
-            color: var(--text-secondary);
-            font-weight: 500;
-            font-size: 0.85rem;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-
-        .params-table td {
-            padding: 0.7rem 1rem;
-            border-bottom: 1px solid var(--border);
-            font-size: 0.95rem;
-            color: var(--text-secondary);
-            vertical-align: top;
-        }
-
-        .params-table tr:last-child td { border-bottom: none; }
-
         .key {
             display: inline-block;
             background: var(--bg-card);
@@ -787,24 +758,6 @@ powershell.exe <span class="param">-ExecutionPolicy</span> Bypass <span class="p
                 Run all of this in <strong>Windows PowerShell 5.1</strong> (<code>powershell.exe</code>), not PowerShell 7 &mdash; the engine runs in Windows PowerShell, and the tool installs <code>Microsoft.Graph.Authentication</code> 2.9.1 for it when no working copy is present. Launching from a PS7 terminal leaks its module path into child processes; the tool corrects for that, but 5.1 avoids the problem entirely.
             </p>
         </div>
-    </section>
-
-    <!-- Parameters -->
-    <section>
-        <h2 class="section-title">Parameters</h2>
-        <p class="section-subtitle">All optional &mdash; they pre-fill the window, they do not bypass it.</p>
-
-        <table class="params-table">
-            <thead>
-                <tr><th>Parameter</th><th>Effect</th></tr>
-            </thead>
-            <tbody>
-                <tr><td><span class="key">-Mode v1|v2</span></td><td>Pre-selects the registration mode: hardware hash, or Device Preparation identifier.</td></tr>
-                <tr><td><span class="key">-GroupTag</span></td><td>Pre-fills the group tag field. Applies to v1 only.</td></tr>
-                <tr><td><span class="key">-AssignedUser</span></td><td>Pre-fills the assigned user UPN. Applies to v1 only.</td></tr>
-                <tr><td><span class="key">-NoElevate</span></td><td>Skips the automatic elevation prompt. The hardware hash cannot be read without administrator rights, so v1 will not work in this state.</td></tr>
-            </tbody>
-        </table>
     </section>
 
     <!-- Requirements -->
