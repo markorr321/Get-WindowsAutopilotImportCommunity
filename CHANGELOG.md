@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
-## [1.5.0] - Unreleased
+## [1.5.0] - 2026-12-22
 
 ### Changed
 
@@ -26,9 +26,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
     Autopilot to let go before re-adding it.
   - **Timeouts.** The engine now stops waiting after 30 minutes for the import, 60 for the
     Intune sync and 60 for profile assignment. Previously it waited indefinitely.
-  - **Errors no longer end the run silently.** In 5.0.16 a failed Graph call inside the
-    engine's helpers stopped the run without a message or a non-zero exit code. 5.0.17 logs
-    the error and carries on, so the GUI now reads those errors (see Fixed).
+  - **Errors no longer end the run.** In 5.0.16 a failed Graph call inside the engine's
+    helpers logged the error and then stopped the whole run, still with exit code 0. 5.0.17
+    logs the error and carries on, so the GUI now reads those errors (see Fixed).
   - **Restart once the profile is assigned is now done by this tool, not the engine.** In
     5.0.17 the engine's `-Reboot` also fires after an assignment timeout, a failed import, a
     failed delete or a delete that timed out, because each leaves an empty device list that
