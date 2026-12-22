@@ -3,7 +3,12 @@
 # Wrapping a console script means the only progress signal available is its stdout.
 # Fortunately get-windowsautopilotinfocommunity.ps1 emits stable, greppable lines, so we
 # can drive a real staged progress bar instead of the indeterminate spinner the original
-# GUI never even had. Line references are to v5.0.16.
+# GUI never even had. Line references are to v5.0.17.
+#
+# The state carries the run's mode. v5.0.17 prints "Device <serial> already exists in
+# Autopilot" on the v1 path and "Device <serial> already exists in AutoPilot" on the v2
+# identifier path; -match is case-insensitive, so without the mode a v1 run that found an
+# existing registration was marked complete before it had imported anything.
 #
 # Stages, in the order the script performs them:
 #   Connect  -> Collect -> Import -> Sync -> Assign -> Complete
@@ -19,11 +24,18 @@ function New-ApProgressState {
     <#
     .SYNOPSIS
     Initial progress state for a run.
+
+    .PARAMETER Mode
+    v1 (hardware hash) or v2 (Device Preparation identifier). Decides which of the engine's
+    look-alike lines count as completion.
     #>
     [CmdletBinding()]
-    param()
+    param(
+        [ValidateSet('v1', 'v2')][string]$Mode = 'v1'
+    )
 
     return [ordered]@{
+        Mode         = $Mode
         Stage        = 'Connect'
         StageLabel   = 'Signing in...'
         Current      = 0
@@ -80,7 +92,13 @@ function Update-ApProgressState {
     $text = $Line.Trim()
     $changed = $false
 
-    # ---- "Waiting for N of M to be <imported|synced|assigned>" (2415 / 2452 / 2533) ----
+    $isV2 = ($State.Contains('Mode') -and $State.Mode -eq 'v2')
+
+    # The first failure is usually the cause; later ones are its consequences (a rejected
+    # import leaves nothing to assign), so keep the first message.
+    $firstError = if ($State.IsError) { $State.ErrorMessage } else { $null }
+
+    # ---- "Waiting for N of M to be <imported|synced|assigned>" (2811 / 2862 / 2984) ----
     if ($text -match 'Waiting for\s+(\d+)\s+of\s+(\d+)\s+to be\s+(imported|synced|assigned)') {
         $remaining = [int]$Matches[1]
         $total     = [int]$Matches[2]
@@ -102,6 +120,14 @@ function Update-ApProgressState {
             'Import' { if ($total -gt 1) { "Importing $done of $total devices" } else { 'Importing device into Autopilot' } }
             'Sync'   { if ($total -gt 1) { "Syncing $done of $total devices" }   else { 'Waiting for Intune sync' } }
             'Assign' { if ($total -gt 1) { "Assigning profile to $done of $total" } else { 'Waiting for deployment profile assignment' } }
+        }
+
+        # A v1 run registers this one device, so an empty assignment list means the import or
+        # the existing-device step failed. v5.0.17 still goes on to print "Profiles assigned to
+        # all devices" for an empty list, and that line must not read as success.
+        if ($stage -eq 'Assign' -and $total -eq 0 -and -not $isV2) {
+            $State.IsError = $true
+            $State.ErrorMessage = 'No device reached profile assignment, so the registration did not complete. See the log for the step that failed.'
         }
         $changed = $true
     }
@@ -133,45 +159,98 @@ function Update-ApProgressState {
         $State.StageLabel = "Collected hardware details for $($Matches[1])"
         $changed = $true
     }
-    elseif ($text -match 'Loading all objects') {
+    # ---- v1 existing-device handling (2706-2780) ----
+    elseif ($text -match 'Checking for existing devices in Autopilot') {
         $State.Stage = 'Import'
         $State.StageLabel = 'Checking whether this device is already registered'
         $changed = $true
     }
-    elseif ($text -match 'Adding New Device serial') {
-        $State.Stage = 'Import'
-        $State.StageLabel = 'Adding device to Autopilot'
-        $changed = $true
-    }
-    elseif ($text -match 'Updating Existing Device') {
-        $State.Stage = 'Import'
-        $State.StageLabel = 'Updating the existing Autopilot registration'
-        $changed = $true
-    }
-    elseif ($text -match 'Device already exists in Autopilot') {
+    elseif (-not $isV2 -and $text -match '^Device (.+) already exists in Autopilot$') {
         $State.Stage = 'Import'
         $State.StageLabel = 'Device is already registered in Autopilot'
         $changed = $true
     }
-    # ---- Autopilot v2 / Device Preparation identifier path (2240-2266) ----
-    elseif ($text -match 'Checking if device (\S+) exists in AutoPilot') {
+    elseif ($text -match 'Updating group tag on existing device') {
+        $State.Stage = 'Import'
+        $State.StageLabel = 'Updating the group tag on the existing registration'
+        $changed = $true
+    }
+    elseif ($text -match 'leaving existing group tag on .+ unchanged') {
+        $State.Stage = 'Import'
+        $State.StageLabel = 'Keeping the existing registration and its group tag'
+        $changed = $true
+    }
+    elseif ($text -match '^Deleting device .+ from (Intune|Autopilot|Entra ID)$') {
+        $State.Stage = 'Import'
+        $State.StageLabel = "Removing the existing registration from $($Matches[1])"
+        $changed = $true
+    }
+    elseif ($text -match 'Waiting for Autopilot to remove device') {
+        $State.Stage = 'Import'
+        $State.StageLabel = 'Waiting for Autopilot to remove the old registration'
+        $changed = $true
+    }
+    elseif ($text -match '^Adding device .+ back to Autopilot$') {
+        $State.Stage = 'Import'
+        $State.StageLabel = 'Re-adding device to Autopilot'
+        $changed = $true
+    }
+    elseif ($text -match 'Adding new device serial') {
+        $State.Stage = 'Import'
+        $State.StageLabel = 'Adding device to Autopilot'
+        $changed = $true
+    }
+    # ---- Autopilot v2 / Device Preparation identifier path (2587-2628) ----
+    elseif ($isV2 -and $text -match 'Checking if device (.+) exists in AutoPilot$') {
         $State.Stage = 'Import'
         $State.StageLabel = "Checking for an existing identifier for $($Matches[1])"
         $changed = $true
     }
-    elseif ($text -match 'Device (\S+) added to AutoPilot') {
+    elseif ($isV2 -and $text -match '^Device (.+) added to AutoPilot$') {
         $State.Stage = 'Complete'
         $State.StageLabel = "Device identifier imported for $($Matches[1])"
         $State.IsComplete = $true
         $changed = $true
     }
-    elseif ($text -match 'Device (\S+) already exists in AutoPilot') {
+    elseif ($isV2 -and $text -match '^Device (.+) already exists in AutoPilot$') {
         $State.Stage = 'Complete'
         $State.StageLabel = "Device identifier already present for $($Matches[1])"
         $State.IsComplete = $true
         $changed = $true
     }
     # ---- failures ----
+    elseif ($text -match 'Timed out after (\d+) minutes waiting for \d+ device\(s\) to (be imported|sync|be assigned a profile)') {
+        # New in v5.0.17 (2816 / 2867 / 2989). The engine carries on afterwards, and on the
+        # assignment timeout it still honours -Reboot, so this has to be surfaced here.
+        $what = switch ($Matches[2]) {
+            'be imported'           { 'Importing into Autopilot' }
+            'sync'                  { 'Syncing to Intune' }
+            'be assigned a profile' { 'Deployment profile assignment' }
+        }
+        $State.IsError = $true
+        $State.ErrorMessage = "$what did not finish within $($Matches[1]) minutes."
+        $changed = $true
+    }
+    elseif ($text -match '^(?:WARNING:\s*)?Failed to delete device (.+?):\s*(.+)$') {
+        $State.IsError = $true
+        $State.ErrorMessage = "Could not delete the existing registration for $($Matches[1]): $($Matches[2])"
+        $changed = $true
+    }
+    elseif ($text -match 'Device (.+) is still registered in Autopilot after (\d+) minutes') {
+        $State.IsError = $true
+        $State.ErrorMessage = "The old registration for $($Matches[1]) was still in Autopilot after $($Matches[2]) minutes, so the device was not re-added."
+        $changed = $true
+    }
+    elseif ($text -match '^(.+?):\s+error(?:\s+(\S+))?(?:\s+(\S+))?\s*$') {
+        # Per-device import result, "<serial>: <status> <errorCode> <errorName>" (2826; 2155
+        # prefixes "Serial number "). Not new, but before this nothing flagged it, so a rejected
+        # import (a serial registered to another tenant, say) still finished as "Completed".
+        $serialText = $Matches[1] -replace '^Serial number\s+', ''
+        $detail = (@($Matches[3], $Matches[2]) | Where-Object { $_ }) -join ', '
+        $State.IsError = $true
+        $State.ErrorMessage = "Autopilot rejected the import for $serialText" + $(if ($detail) { " ($detail)." } else { '.' })
+        $changed = $true
+    }
     elseif ($text -match 'Unable to retrieve device hardware data') {
         $State.IsError = $true
         $State.ErrorMessage = 'Could not read the hardware hash. Run as administrator, and note that virtual machines often cannot provide one.'
@@ -182,9 +261,52 @@ function Update-ApProgressState {
         $State.ErrorMessage = "Entra group '$($Matches[1])' was not found."
         $changed = $true
     }
-    elseif ($text -match '^\s*(Connect-MgGraph|Invoke-MgGraphRequest)\s*:' -or $text -match 'Authentication needed' -or $text -match 'InteractiveBrowserCredential authentication failed') {
+    # Group membership (2896-2951). Script-level Write-Error lines arrive prefixed with the
+    # engine's path ("C:\...\engine.ps1 : Failed to ..."), so these are not anchored.
+    elseif ($text -match 'Found (\d+) groups named ''(.+?)'', skipping') {
+        $State.IsError = $true
+        $State.ErrorMessage = "$($Matches[1]) Entra groups are named '$($Matches[2])', so the device was not added to any of them. Group names must be unique."
+        $changed = $true
+    }
+    elseif ($text -match 'Device (.+) has no Entra device yet, skipping group (.+)$') {
+        $State.IsError = $true
+        $State.ErrorMessage = "The device was not added to group '$($Matches[2])' because it has no Entra device yet."
+        $changed = $true
+    }
+    elseif ($text -match 'Unable to find Entra device with ID\s*(\S*)') {
+        $State.IsError = $true
+        $State.ErrorMessage = "The device's Entra object ($($Matches[1])) was not found, so it was not added to the group."
+        $changed = $true
+    }
+    elseif ($text -match 'Failed to add device (.+?) to group (.+?):\s*(.+)$') {
+        $State.IsError = $true
+        $State.ErrorMessage = "Could not add the device to group '$($Matches[2])': $($Matches[3])"
+        $changed = $true
+    }
+    # Helper failures. v5.0.17 removed the `break` that used to end the run silently after
+    # these, so the run now carries on (to "Profiles assigned to all devices" for an empty
+    # list). Read failures (Get-AutopilotDevice and friends) are deliberately not matched:
+    # they recur harmlessly while the engine polls for a device that has not synced yet.
+    elseif ($text -match '^Add-AutopilotImportedDevice\s*:\s*(?:[\w\.]+Exception:\s*)?(.+)$') {
+        $State.IsError = $true
+        $State.ErrorMessage = "Autopilot did not accept the import request: $($Matches[1])"
+        $changed = $true
+    }
+    elseif ($text -match '^Set-AutopilotDevice\s*:\s*(?:[\w\.]+Exception:\s*)?(.+)$') {
+        $State.IsError = $true
+        $State.ErrorMessage = "Could not update the Autopilot registration: $($Matches[1])"
+        $changed = $true
+    }
+    elseif ($text -match '^\s*Connect-MgGraph\s*:' -or $text -match 'Authentication needed' -or $text -match 'InteractiveBrowserCredential authentication failed') {
         $State.IsError = $true
         $State.ErrorMessage = 'Sign-in to Microsoft Graph failed. Check network connectivity and try again.'
+        $changed = $true
+    }
+    elseif ($text -match '^\s*Invoke-MgGraphRequest\s*:\s*(.+)$') {
+        # Any Graph call, not only sign-in: the group lookup and the v2 identifier import both
+        # surface failures this way.
+        $State.IsError = $true
+        $State.ErrorMessage = "A Microsoft Graph request failed: $($Matches[1].Trim())"
         $changed = $true
     }
     elseif ($text -match 'command was found in the module\s+''([^'']+)''.+could not be loaded') {
@@ -204,6 +326,7 @@ function Update-ApProgressState {
 
     if (-not $changed) { return $null }
 
+    if ($firstError) { $State.ErrorMessage = $firstError }
     $State.LastMessage = $text
     $State.Percent = Get-ApProgressPercent -State $State
     return $State

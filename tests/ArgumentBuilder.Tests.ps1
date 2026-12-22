@@ -27,7 +27,7 @@ Describe 'Build-ApEngineArguments: Autopilot v1 registration' {
 
         $p['Online'] | Should -BeTrue
         $p['updatetag'] | Should -BeTrue
-        # -Force guarantees the run never blocks on the Read-Host at line 2346.
+        # -Force guarantees the run never blocks on the Read-Host at line 2737.
         $p['Force'] | Should -BeTrue
         $p.Contains('identifier') | Should -BeFalse
     }
@@ -65,7 +65,7 @@ Describe 'Build-ApEngineArguments: Autopilot v1 registration' {
     }
 }
 
-Describe 'Build-ApEngineArguments: -Assign coercion (community script line 2541)' {
+Describe 'Build-ApEngineArguments: -Assign coercion (community script lines 2968 and 3062)' {
     It 'adds -Assign when the caller asks to wait for assignment' {
         $r = New-ApRegistrationRequest
         $r.WaitForAssignment = $true
@@ -80,11 +80,43 @@ Describe 'Build-ApEngineArguments: -Assign coercion (community script line 2541)
 
         $result = Build-ApEngineArguments $r
 
-        # Without -Assign the community script never reaches the Restart-Computer call,
-        # so the device would sit at OOBE forever with no error shown.
+        # The restart waits for assignment, so the run must include the assignment wait.
         $result.Parameters['Assign'] | Should -BeTrue
-        $result.Parameters['Reboot'] | Should -BeTrue
         $result.Notes -join ' ' | Should -Match 'enabled automatically'
+    }
+
+    It 'never passes -Reboot: the GUI restarts after a successful run instead' {
+        # v5.0.17's -Reboot also fires after timeouts and failed imports, restarting an
+        # unregistered device at OOBE.
+        $r = New-ApRegistrationRequest
+        $r.WaitForAssignment = $true
+        $r.Reboot = $true
+
+        $result = Build-ApEngineArguments $r
+
+        $result.Parameters.Contains('Reboot') | Should -BeFalse
+        $result.RestartAfterRun | Should -BeTrue
+        $result.Notes -join ' ' | Should -Match 'only if the run succeeded'
+    }
+
+    It 'does not ask for a restart unless one was requested' {
+        $r = New-ApRegistrationRequest
+        $r.WaitForAssignment = $true
+
+        (Build-ApEngineArguments $r).RestartAfterRun | Should -BeFalse
+    }
+
+    It 'never asks for a v1 restart from a v2 run or an export' {
+        $v2 = New-ApRegistrationRequest
+        $v2.Mode = 'v2'
+        $v2.Reboot = $true
+        (Build-ApEngineArguments $v2).RestartAfterRun | Should -BeFalse
+
+        $export = New-ApRegistrationRequest
+        $export.Operation = 'Export'
+        $export.OutputFile = 'C:\Temp\hash.csv'
+        $export.Reboot = $true
+        (Build-ApEngineArguments $export).RestartAfterRun | Should -BeFalse
     }
 
     It 'does not add -Assign for a plain registration' {
@@ -103,6 +135,24 @@ Describe 'Build-ApEngineArguments: existing-device policy' {
         $p.Contains('newdevice') | Should -BeFalse
     }
 
+    It 'says the existing tag is kept when no group tag is given' {
+        # v5.0.17 skips Set-AutopilotDevice when -GroupTag is empty (line 2761).
+        $r = New-ApRegistrationRequest
+        $r.ExistingDevicePolicy = 'update'
+        $notes = (Build-ApEngineArguments $r).Notes -join ' '
+
+        $notes | Should -Match 'group tag unchanged'
+    }
+
+    It 'names the tag an existing registration will get' {
+        $r = New-ApRegistrationRequest
+        $r.ExistingDevicePolicy = 'update'
+        $r.GroupTag = 'FINANCE'
+        $notes = (Build-ApEngineArguments $r).Notes -join ' '
+
+        $notes | Should -Match "group tag set to 'FINANCE'"
+    }
+
     It 'maps "delete" to -delete' {
         $r = New-ApRegistrationRequest
         $r.ExistingDevicePolicy = 'delete'
@@ -119,7 +169,7 @@ Describe 'Build-ApEngineArguments: existing-device policy' {
 
         $result.Parameters['newdevice'] | Should -BeTrue
         $result.Parameters.Contains('updatetag') | Should -BeFalse
-        $result.Notes -join ' ' | Should -Match 'large tenants'
+        $result.Notes -join ' ' | Should -Match 'already registered, the import will fail'
     }
 
     It 'always includes -Force regardless of policy' -ForEach @(
@@ -141,7 +191,7 @@ Describe 'Build-ApEngineArguments: Device Preparation (v2)' {
 
         $p['identifier'] | Should -BeTrue
         $p['Online'] | Should -BeTrue
-        # The -identifier branch (lines 2233-2270) never consults these.
+        # The -identifier branch (lines 2587-2628) never consults these.
         $p.Contains('GroupTag') | Should -BeFalse
         $p.Contains('Assign') | Should -BeFalse
         $p.Contains('Reboot') | Should -BeFalse
@@ -215,7 +265,7 @@ Describe 'Build-ApEngineArguments: offline export' {
         $result = Build-ApEngineArguments $r
 
         $result.Parameters['Partner'] | Should -BeTrue
-        # Line 2215 picks the Partner column set before the GroupTag one.
+        # Line 2554 picks the Partner column set before the GroupTag one.
         $result.Parameters.Contains('GroupTag') | Should -BeFalse
         $result.Warnings -join ' ' | Should -Match 'Partner CSV format'
     }

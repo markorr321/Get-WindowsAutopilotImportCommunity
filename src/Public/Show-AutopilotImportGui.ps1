@@ -12,15 +12,15 @@ $script:ApClockTimer = $null
 $script:ApActiveOutput = $null
 $script:ApNetworkResults = @()
 $script:ApGraphCheck = $null
-# Set when a v2 register run is launched with the restart option ticked; consumed once the
-# run completes successfully.
-$script:ApPendingV2Reboot = $false
+# Set when a register run is launched with a restart option ticked (v1: once the profile is
+# assigned; v2: once the identifier is imported); consumed only if the run succeeds.
+$script:ApPendingRestart = $false
 # The Logs pane has two possible owners: the GUI's own session log, and the streamed output of
 # a run launched from the Advanced page (diagnostics). Tracking which one is on screen stops
 # the session log from overwriting a report the operator is still reading.
 $script:ApLogsShowingRun = $false
 $script:ApEnginePath = $null
-$script:ApAppVersion = '1.4.0'
+$script:ApAppVersion = '1.5.0'
 $script:ApAuthor = 'Mark Orr'
 $script:ApAuthorHandle = '@markorr321'
 $script:ApAuthorSite = 'https://orr365.tools'
@@ -365,7 +365,7 @@ function Sync-ApModeUi {
     .DESCRIPTION
     Autopilot v2 (-identifier) runs a separate branch in the community script that ignores
     group tag, assigned user, computer name, Entra group, assignment wait and reboot
-    (get-windowsautopilotinfocommunity.ps1:2233-2270). Greying those controls out is
+    (get-windowsautopilotinfocommunity.ps1:2587-2628). Greying those controls out is
     honest; leaving them enabled would imply they do something.
     #>
     [CmdletBinding()]
@@ -393,7 +393,8 @@ function Sync-ApModeUi {
     $el.OptionsV1Section.Visibility = if ($isV2) { 'Collapsed' } else { 'Visible' }
     $el.OptionsV2Section.Visibility = if ($isV2) { 'Visible' } else { 'Collapsed' }
 
-    # v1 delegates its restart to the engine's -Reboot, so the on-demand button is a v2 affair.
+    # v1 restarts after a successful assignment (an option, not a button), so the on-demand
+    # button is a v2 affair: there the operator restarts once the device is in the Entra group.
     $el.RestartNowButton.Visibility = if ($isV2) { 'Visible' } else { 'Collapsed' }
 
     $el.CardDetails.Opacity = if ($isV2) { 0.55 } else { 1.0 }
@@ -621,16 +622,25 @@ function Invoke-ApRunTick {
         $script:ApActiveOutput.ScrollToHome()
     }
 
-    # Device Preparation restart. Only on a clean run: never reboot after a failure or a
-    # cancel, or the operator loses the log and the device leaves OOBE unregistered.
-    if ($script:ApPendingV2Reboot -and -not $failed -and $state.IsComplete) {
-        $script:ApPendingV2Reboot = $false
-        Add-ApOutput -Box $script:ApActiveOutput -Lines @('', '[GUI] Identifier imported. Restarting this device now.')
-        Set-ApStatus -Text 'Identifier imported. Restarting...' -Percent 100
+    # Restart, for either mode. Only on a clean run: never reboot after a failure or a cancel,
+    # or the operator loses the log and the device leaves OOBE unregistered. A v1 run must
+    # also have had at least one device reach assignment; the engine reports an empty list as
+    # "Profiles assigned to all devices".
+    $isV2Run = ($state.Mode -eq 'v2')
+    $restartOk = $script:ApPendingRestart -and -not $failed -and $state.IsComplete -and
+                 ($isV2Run -or ($state.Stage -eq 'Complete' -and $state.Total -ge 1))
+    if ($restartOk) {
+        $script:ApPendingRestart = $false
+        $done = if ($isV2Run) { 'Identifier imported' } else { 'Profile assigned' }
+        Add-ApOutput -Box $script:ApActiveOutput -Lines @('', "[GUI] $done. Restarting this device now.")
+        Set-ApStatus -Text "$done. Restarting..." -Percent 100
         Invoke-ApRestartComputer | Out-Null
         return
     }
-    $script:ApPendingV2Reboot = $false
+    if ($script:ApPendingRestart) {
+        Add-ApOutput -Box $script:ApActiveOutput -Lines @('', '[GUI] Not restarting, because the run did not complete successfully.')
+    }
+    $script:ApPendingRestart = $false
 
     if ($state.IsError) {
         Show-ApDialog -Title 'The run reported a problem' -Owner $script:ApWin `
@@ -645,10 +655,10 @@ function Invoke-ApRestartComputer {
     Restarts this machine.
 
     .DESCRIPTION
-    Used for the Device Preparation (v2) restart option. Autopilot v1 delegates its restart to
-    the engine's -Reboot switch, but that switch is nested inside the engine's
-    assignment-wait block, which the -identifier path never reaches. So for v2 the restart has
-    to happen here.
+    Used for both restart options. The engine's own -Reboot is nested inside its
+    assignment-wait block, which the -identifier (v2) path never reaches, and on the v1 path
+    it fires even after a timeout or a failed import (see ArgumentBuilder.ps1, constraint 1).
+    So the restart happens here, after a run that succeeded.
 
     Restart-Computer comes from Microsoft.PowerShell.Management, which Windows PowerShell loads
     at startup rather than auto-loading, so it is unaffected by the module-shadowing problems
@@ -1022,7 +1032,7 @@ function Initialize-ApGui {
                           'restart if the import fails or you cancel.')
             if (-not $proceed) { return }
         }
-        $script:ApPendingV2Reboot = $wantsV2Reboot
+        $script:ApPendingRestart = $wantsV2Reboot -or [bool]$built.RestartAfterRun
 
         if (Test-ApDestructiveRequest $request) {
             $detail = Get-ApPreviewCommand -Parameters $built.Parameters -ScriptPath (Split-Path -Leaf $script:ApEnginePath)
@@ -1203,7 +1213,7 @@ function Initialize-ApGui {
         $proceed = Show-ApDialog -Title 'Repair the sign-in module' -Owner $script:ApWin -ShowCancel `
             -ConfirmText 'Repair now' `
             -Message ('This removes every installed copy of Microsoft.Graph.Authentication and reinstalls version ' +
-                      "$script:ApGraphPinnedVersion for all users, which is the version the community engine expects. " +
+                      "$script:ApGraphPinnedVersion for all users, which is the version this tool is tested with. " +
                       'It needs access to the PowerShell Gallery. Continue?') `
             -Detail $detail
         if (-not $proceed) { return }

@@ -3,16 +3,18 @@
 # Interactive sign-in happens inside the engine, which does:
 #
 #     $module = Import-Module microsoft.graph.authentication -PassThru -ErrorAction Ignore
-#     if (-not $module) { Install-Module microsoft.graph.authentication -MaximumVersion 2.9.1 }
+#     if (-not $module) { Install-Module microsoft.graph.authentication -Force }
 #     ...
 #     Import-Module Microsoft.Graph.Authentication     # unversioned: highest wins
+#
+# (Up to v5.0.16 that Install-Module carried -MaximumVersion 2.9.1; v5.0.17 removed the cap.)
 #
 # Two consequences worth pre-empting:
 #
 #   * -ErrorAction Ignore means a *broken* install looks the same as a missing one, so the
-#     engine tries to install 2.9.1 and then imports unversioned anyway, which picks the
-#     highest installed version. A broken newer version therefore defeats both the engine's
-#     version pin and its own repair attempt.
+#     engine tries to install the module and then imports unversioned anyway, which picks the
+#     highest installed version. A broken newer version therefore defeats the engine's own
+#     repair attempt.
 #   * A module under a OneDrive-redirected Documents folder is frequently incomplete: the
 #     manifest is present but files it references (.format.ps1xml, assemblies) are still
 #     cloud-only placeholders. The import fails with "the member 'FormatsToProcess' in the
@@ -22,7 +24,9 @@
 
 $script:ApGraphModuleName = 'Microsoft.Graph.Authentication'
 
-# The version the engine pins with -MaximumVersion; what a repair should install.
+# What a repair installs, and what the launcher installs when no usable copy exists. This is
+# the version the engine capped itself at up to v5.0.16 and the one the GUI is tested with;
+# v5.0.17 no longer caps it, so keeping 2.9.1 is now the GUI's own choice.
 $script:ApGraphPinnedVersion = '2.9.1'
 
 function Get-ApWindowsPowerShellModulePath {

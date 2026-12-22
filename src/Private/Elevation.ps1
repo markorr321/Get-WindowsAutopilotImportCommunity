@@ -2,7 +2,7 @@
 #
 # Reading the Autopilot hardware hash requires administrator rights: the
 # MDM_DevDetail_Ext01 class in root/cimv2/mdm/dmmap is not readable as a standard
-# user (see the community script, get-windowsautopilotinfocommunity.ps1:2121).
+# user (see the community script, get-windowsautopilotinfocommunity.ps1:2429).
 #
 # Elevating the GUI once means every child process it launches inherits the token,
 # so the tech sees a single UAC prompt for the whole session instead of one per
@@ -90,9 +90,9 @@ function Get-ApPowerShellPath {
     Full path to the Windows PowerShell 5.1 host.
 
     .DESCRIPTION
-    Always Windows PowerShell, never pwsh: the community script pins
-    microsoft.graph.authentication to <= 2.9.1 and relies on Windows PowerShell
-    behaviour, and WPF hosting is most reliable there. Uses the native-architecture
+    Always Windows PowerShell, never pwsh: the community script relies on Windows
+    PowerShell behaviour, the GUI installs microsoft.graph.authentication 2.9.1 for it,
+    and WPF hosting is most reliable there. Uses the native-architecture
     path so a 32-bit host does not get redirected into SysWOW64.
     #>
     [CmdletBinding()]

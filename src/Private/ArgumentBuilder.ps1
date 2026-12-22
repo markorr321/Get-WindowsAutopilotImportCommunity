@@ -4,16 +4,22 @@
 # most likely to be wrong in a way that silently does nothing, so it is unit-tested
 # (tests\ArgumentBuilder.Tests.ps1) and it also drives the "Preview command" dry-run.
 #
-# Three non-obvious constraints from get-windowsautopilotinfocommunity.ps1 v5.0.16 are
+# Three non-obvious constraints from get-windowsautopilotinfocommunity.ps1 v5.0.17 are
 # encoded here. Getting any of them wrong produces a run that appears to succeed but
 # doesn't do what the tech asked:
 #
-#   1. -Reboot is nested inside `if ($Assign)` (line 2541). Without -Assign it is
-#      silently ignored.
+#   1. -Reboot is nested inside `if ($Assign)` (lines 2968 and 3062), and in v5.0.17 it fires
+#      whatever happened before it: after the 60-minute assignment wait times out, and after
+#      a failed import, a failed delete or a delete that timed out, because each of those
+#      leaves an empty device list that "completes" assignment trivially. A device restarted
+#      at OOBE without a registration loses the run's log and has to be started again.
+#      So -Reboot is never emitted. "Restart once the profile is assigned" forces -Assign,
+#      and the GUI restarts the device itself only after a run that succeeded
+#      (RestartAfterRun on the result).
 #   2. With neither -delete nor -updatetag, an already-registered serial hits
-#      `Read-Host "Do you want to delete or update?"` (line 2346) and blocks forever
-#      behind a hidden console. -Force resolves it to "update" (line 2342).
-#   3. -identifier takes a completely separate code path (lines 2233-2270) that ignores
+#      `Read-Host "Device <serial> exists. Do you want to delete or update?"` (line 2737)
+#      and blocks forever behind a hidden console. -Force resolves it to "update" (line 2732).
+#   3. -identifier takes a completely separate code path (lines 2587-2628) that ignores
 #      GroupTag, AssignedUser, AssignedComputerName, AddToGroup, Assign and Reboot.
 #
 # The engine's other post-assignment switches (-Wipe, -Sysprep, -preprov, -ChangePK) are
@@ -72,16 +78,17 @@ function Build-ApEngineArguments {
 
     .OUTPUTS
     PSCustomObject with:
-      Parameters  ordered hashtable, ready to splat
-      Notes       human-readable explanations of any coercion applied
-      Warnings    settings that were dropped because the chosen mode ignores them
-      Mode/Operation  echoed back for the caller
+      Parameters       ordered hashtable, ready to splat
+      Notes            human-readable explanations of any coercion applied
+      Warnings         settings that were dropped because the chosen mode ignores them
+      RestartAfterRun  v1 only: the GUI should restart the device after a successful run
+      Mode/Operation   echoed back for the caller
 
     .EXAMPLE
     $req = New-ApRegistrationRequest
     $req.GroupTag = 'FINANCE'
     $req.Reboot = $true
-    (Build-ApEngineArguments $req).Parameters
+    (Build-ApEngineArguments $req).Parameters   # -Assign, but no -Reboot: see constraint 1
     #>
     [CmdletBinding()]
     param(
@@ -101,8 +108,8 @@ function Build-ApEngineArguments {
     $isV2      = ($mode -eq 'v2')
 
     # 'Batch' was removed in 1.3.0. The engine only reads -InputFile on its -identifier path
-    # (get-windowsautopilotinfocommunity.ps1:2234), and its Process block skips device
-    # collection entirely when -InputFile is set, so a v1 batch import collected nothing and
+    # (get-windowsautopilotinfocommunity.ps1:2589), and its Process block skips device
+    # collection entirely when -InputFile is set (line 2400), so a v1 batch import collected nothing and
     # reported success having imported zero devices. Fail loudly rather than build that again.
     if ($operation -notin @('Register', 'Export')) {
         throw "'$operation' is not a supported operation. Use Register or Export."
@@ -137,7 +144,7 @@ function Build-ApEngineArguments {
         else {
             if ($partner) {
                 $p['Partner'] = $true
-                # Line 2215 selects the Partner column set before the GroupTag one,
+                # Line 2554 selects the Partner column set before the GroupTag one,
                 # so a group tag supplied alongside -Partner never reaches the CSV.
                 if ($groupTag) { $warnings.Add('Partner CSV format does not include a Group Tag column; the tag will be omitted.') }
                 if ($assignedUser) { $warnings.Add('Partner CSV format does not include an Assigned User column; the user will be omitted.') }
@@ -149,11 +156,12 @@ function Build-ApEngineArguments {
         }
 
         return [pscustomobject]@{
-            Parameters = $p
-            Notes      = $notes.ToArray()
-            Warnings   = $warnings.ToArray()
-            Mode       = $mode
-            Operation  = $operation
+            Parameters      = $p
+            Notes           = $notes.ToArray()
+            Warnings        = $warnings.ToArray()
+            RestartAfterRun = $false
+            Mode            = $mode
+            Operation       = $operation
         }
     }
 
@@ -171,11 +179,13 @@ function Build-ApEngineArguments {
         if ($reboot)       { $warnings.Add('Reboot-when-assigned does not apply in Device Preparation (v2) mode.') }
 
         return [pscustomobject]@{
-            Parameters = $p
-            Notes      = $notes.ToArray()
-            Warnings   = $warnings.ToArray()
-            Mode       = $mode
-            Operation  = $operation
+            Parameters      = $p
+            Notes           = $notes.ToArray()
+            Warnings        = $warnings.ToArray()
+            # The v2 restart is its own option, handled by the caller.
+            RestartAfterRun = $false
+            Mode            = $mode
+            Operation       = $operation
         }
     }
 
@@ -198,33 +208,45 @@ function Build-ApEngineArguments {
         }
         'skipcheck' {
             $p['newdevice'] = $true
-            $notes.Add('Skipping the existing-device lookup. Much faster on large tenants, but will fail if the serial is already registered.')
+            # Up to v5.0.16 the lookup loaded every Autopilot device in the tenant, so skipping it
+            # saved minutes on a large tenant. v5.0.17 looks the serial up directly (line 2721).
+            $notes.Add('Skipping the existing-device lookup. If this serial is already registered, the import will fail.')
         }
         default {
             $p['updatetag'] = $true
-            $notes.Add('An existing registration for this serial will have its group tag updated.')
+            # v5.0.17 only touches the tag when one is given (line 2761); an empty -GroupTag
+            # leaves the existing tag in place rather than clearing it.
+            if ($groupTag) {
+                $notes.Add("An existing registration for this serial will be kept and its group tag set to '$groupTag'.")
+            }
+            else {
+                $notes.Add('An existing registration for this serial will be kept, with its group tag unchanged.')
+            }
         }
     }
-    # Belt and braces: -Force is only read in the prompt branch (line 2342), so it is
-    # harmless alongside -updatetag/-delete and guarantees the run never blocks.
+    # Belt and braces: -Force is only read in the existing-device decision (line 2732), after
+    # -delete, so it is harmless alongside -updatetag/-delete and guarantees the run never blocks.
     $p['Force'] = $true
 
-    # Constraint 1: -Reboot only executes inside `if ($Assign)`.
+    # Constraint 1: the restart waits for assignment, and this tool performs it, not the engine.
     if ($wait -or $reboot) {
         $p['Assign'] = $true
         if ($reboot -and -not $wait) {
-            $notes.Add('Waiting for profile assignment was enabled automatically: the community script only restarts after assignment completes.')
+            $notes.Add('Waiting for profile assignment was enabled automatically: the device only restarts once the profile is assigned.')
         }
     }
 
-    if ($reboot) { $p['Reboot'] = $true }
+    if ($reboot) {
+        $notes.Add('This tool restarts the device once the profile is assigned, and only if the run succeeded.')
+    }
 
     return [pscustomobject]@{
-        Parameters = $p
-        Notes      = $notes.ToArray()
-        Warnings   = $warnings.ToArray()
-        Mode       = $mode
-        Operation  = $operation
+        Parameters      = $p
+        Notes           = $notes.ToArray()
+        Warnings        = $warnings.ToArray()
+        RestartAfterRun = $reboot
+        Mode            = $mode
+        Operation       = $operation
     }
 }
 

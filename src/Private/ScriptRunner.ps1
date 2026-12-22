@@ -71,7 +71,7 @@ function Get-ApDependencyPrepBlock {
         $provider = Get-PackageProvider NuGet -ErrorAction Ignore
         if (-not $provider) { Find-PackageProvider -Name NuGet -ForceBootstrap -IncludeDependencies }
         $module = Import-Module microsoft.graph.authentication -PassThru -ErrorAction Ignore
-        if (-not $module) { Install-Module microsoft.graph.authentication -MaximumVersion 2.9.1 }
+        if (-not $module) { Install-Module microsoft.graph.authentication -Force }
 
     On a machine with no NuGet provider and an Untrusted PSGallery, -ForceBootstrap raises a
     Yes/No console prompt. The engine console is hidden, so nobody can answer it and the run
@@ -83,7 +83,9 @@ function Get-ApDependencyPrepBlock {
     Connect-MgGraph. Every step is guarded: if the gallery is unreachable the engine still
     runs and fails with a message, rather than hanging.
 
-    Version 2.9.1 matches the engine's own -MaximumVersion pin.
+    When nothing usable is installed this installs 2.9.1, the version the engine capped itself
+    at up to v5.0.16 and the one the GUI is tested with. v5.0.17 dropped that cap, but because
+    a module is already loaded here, the engine's own uncapped Install-Module never runs.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -127,8 +129,8 @@ catch {
 # Getting the sign-in module *loaded* is the goal, not merely installed. A present but
 # incomplete install (files left as OneDrive cloud-only placeholders, say) is discoverable by
 # Get-Module -ListAvailable yet throws on import, and because PowerShell resolves an
-# unversioned Import-Module to the HIGHEST version, a broken newer copy defeats both the
-# engine's version pin and any attempt to install a good one alongside it.
+# unversioned Import-Module to the HIGHEST version, a broken newer copy defeats any attempt
+# to install a good one alongside it.
 #
 # So: load a known-good version explicitly by manifest path. Once it is loaded, the engine's
 # own `Import-Module Microsoft.Graph.Authentication` is a no-op and keeps this one. Nothing is
@@ -153,7 +155,7 @@ function Import-GraphAuthModule {
         }
     }
 
-    # Nothing usable on disk; fetch the version the engine pins.
+    # Nothing usable on disk; fetch the version the GUI is tested with.
     try {
         Write-RunLine '  Installing Microsoft.Graph.Authentication 2.9.1. This can take a minute...'
         Install-Module -Name Microsoft.Graph.Authentication -RequiredVersion 2.9.1 -Scope AllUsers `
@@ -387,7 +389,8 @@ function Start-ApEngineRun {
         LogPath       = $logPath
         LauncherPath  = $launcherPath
         Parameters    = $Parameters
-        ProgressState = New-ApProgressState
+        # The mode decides which of the engine's look-alike "already exists" lines mean done.
+        ProgressState = New-ApProgressState -Mode $(if ($Parameters['identifier']) { 'v2' } else { 'v1' })
         StartTime     = Get-Date
         IsFinished    = $false
         ExitCode      = $null

@@ -185,7 +185,7 @@
                     <TextBlock Style="{StaticResource FieldLabel}" Text="IF THIS SERIAL IS ALREADY REGISTERED" Margin="2,14,0,6"/>
                     <RadioButton x:Name="PolicyUpdate" Style="{StaticResource ChoiceRadio}" GroupName="Existing" IsChecked="True" Content="Update its group tag"/>
                     <RadioButton x:Name="PolicyDelete" Style="{StaticResource ChoiceRadio}" GroupName="Existing" Content="Delete from Autopilot, Intune and Entra ID, then re-add"/>
-                    <RadioButton x:Name="PolicySkip" Style="{StaticResource ChoiceRadio}" GroupName="Existing" Content="Assume it is new (skips the lookup, much faster on large tenants)"/>
+                    <RadioButton x:Name="PolicySkip" Style="{StaticResource ChoiceRadio}" GroupName="Existing" Content="Assume it is new (skips the lookup; the import fails if it is already registered)"/>
                   </StackPanel>
 
                   <!-- Device Preparation only. This restart is performed by this tool, not by
@@ -451,7 +451,7 @@
                     <TextBlock Style="{StaticResource FieldLabel}" Text="SIGN-IN PREREQUISITE"/>
                     <TextBlock x:Name="AdvGraphStatus" Style="{StaticResource HintText}" Margin="0,0,0,10" Text="Checking..."/>
                     <Button x:Name="AdvRepairGraphButton" Style="{StaticResource SecondaryButton}" Content="Repair sign-in module" HorizontalAlignment="Stretch"/>
-                    <TextBlock Style="{StaticResource HintText}" Text="Reinstalls Microsoft.Graph.Authentication for all users at the version the engine expects."/>
+                    <TextBlock Style="{StaticResource HintText}" Text="Reinstalls Microsoft.Graph.Authentication for all users at the version this tool is tested with."/>
                   </StackPanel>
                 </Border>
 

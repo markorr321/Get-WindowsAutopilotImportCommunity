@@ -37,7 +37,7 @@ function Get-ApDeviceIdentifierPart {
     Normalises a manufacturer/model string for the v2 device identifier.
 
     .DESCRIPTION
-    Mirrors the community script exactly (get-windowsautopilotinfocommunity.ps1:2115-2116):
+    Mirrors the community script exactly (get-windowsautopilotinfocommunity.ps1:2423-2424):
     trim, then strip '.' and ',' -- the comma because it is the field separator in the
     "Manufacturer,Model,Serial" triple, the period because Intune's matching rejects it.
     Keeping this identical matters: a mismatch here means the identifier the GUI previews

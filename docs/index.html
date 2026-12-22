@@ -620,7 +620,7 @@
                 GitHub
             </a>
         </div>
-        <span class="version-badge">v1.4.0 &middot; Windows PowerShell 5.1</span>
+        <span class="version-badge">v1.5.0 &middot; Windows PowerShell 5.1</span>
     </div>
 
     <!-- Features -->
@@ -778,7 +778,7 @@ powershell.exe <span class="param">-ExecutionPolicy</span> Bypass <span class="p
             </div>
 
             <p class="note">
-                Run all of this in <strong>Windows PowerShell 5.1</strong> (<code>powershell.exe</code>), not PowerShell 7 &mdash; the engine pins <code>Microsoft.Graph.Authentication</code> to 2.9.1 or lower. Launching from a PS7 terminal leaks its module path into child processes; the tool corrects for that, but 5.1 avoids the problem entirely.
+                Run all of this in <strong>Windows PowerShell 5.1</strong> (<code>powershell.exe</code>), not PowerShell 7 &mdash; the engine runs in Windows PowerShell, and the tool installs <code>Microsoft.Graph.Authentication</code> 2.9.1 for it when no working copy is present. Launching from a PS7 terminal leaks its module path into child processes; the tool corrects for that, but 5.1 avoids the problem entirely.
             </p>
         </div>
     </section>

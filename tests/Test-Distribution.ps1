@@ -104,11 +104,16 @@ $verify = Test-ApVendorScript -Path $engine
 Check 'checksum matches after base64 round-trip' ($verify.HashMatches -eq $true) "expected $($verify.ExpectedHash) got $($verify.ActualHash)"
 # The whole point of embedding raw bytes rather than text: re-encoding would break this.
 Check 'Authenticode signature still Valid' ($verify.SignatureStatus -eq 'Valid') $verify.SignatureStatus
-Check 'signer is the expected publisher' ($verify.Signer -like '*ANDREWSTAYLOR*') $verify.Signer
+# Compared with the signer recorded in VERSION.json when the copy was reviewed, not a fixed
+# name: upstream moved from "ANDREWSTAYLOR.COM LTD" to "Open Source Developer Andrew Taylor"
+# at v5.0.17, and the diagnostics script still carries the older certificate.
+Check 'signer matches the reviewed publisher' ($verify.Signer -and $verify.Signer -eq $entry.signer) "expected '$($entry.signer)' got '$($verify.Signer)'"
 
 $diag = Resolve-ApEngineScript -Name Diagnostics -AllowInstall:$false
 $diagVerify = Test-ApVendorScript -Path $diag
+$diagEntry = $manifest.scripts | Where-Object { $_.role -eq 'diagnostics' } | Select-Object -First 1
 Check 'diagnostics script extracts and verifies' ($diagVerify.HashMatches -eq $true -and $diagVerify.SignatureStatus -eq 'Valid')
+Check 'diagnostics signer matches the reviewed publisher' ($diagVerify.Signer -and $diagVerify.Signer -eq $diagEntry.signer) "expected '$($diagEntry.signer)' got '$($diagVerify.Signer)'"
 
 # ---- window ----
 Write-Host "`n== window =="

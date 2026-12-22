@@ -2,22 +2,13 @@
   "_comment": "Third-party scripts vendored byte-exact so their Authenticode signatures remain valid. Do not reformat or re-save these files. Regenerate this manifest with build.ps1 -UpdateVendorManifest.",
   "source": {
     "repository": "https://github.com/andrew-s-taylor/WindowsAutopilotInfo",
-    "commit": "a0d2a1c7c1882c38576391b19157ac64b6dc7576",
+    "commit": "9a1ae42d1203161d9298908e3d217932f00a698e",
     "path": "Community Version",
-    "retrieved": "2026-07-26",
+    "retrieved": "2026-12-22",
     "license": "MIT",
     "author": "Andrew S Taylor"
   },
   "scripts": [
-    {
-      "file": "get-windowsautopilotinfocommunity.ps1",
-      "version": "5.0.16",
-      "sha256": "EED8FA85F0DC06DFC0476F701E7FE9EAF1744FCE9B71F50E8D5419CAA6B20227",
-      "bytes": 125470,
-      "signer": "CN=ANDREWSTAYLOR.COM LTD, O=ANDREWSTAYLOR.COM LTD, L=Whitley Bay, C=GB",
-      "role": "engine",
-      "psGalleryName": "Get-WindowsAutopilotInfoCommunity"
-    },
     {
       "file": "Get-AutopilotDiagnosticsCommunity.ps1",
       "version": "6.3",
@@ -26,6 +17,15 @@
       "signer": "CN=ANDREWSTAYLOR.COM LTD, O=ANDREWSTAYLOR.COM LTD, L=Whitley Bay, C=GB",
       "role": "diagnostics",
       "psGalleryName": "Get-AutopilotDiagnosticsCommunity"
+    },
+    {
+      "file": "get-windowsautopilotinfocommunity.ps1",
+      "version": "5.0.17",
+      "sha256": "68CFC0516E576A1C3410C5890F4503049631A16CD9A7CE35A373E4A4978C5B04",
+      "bytes": 137108,
+      "signer": "CN=Open Source Developer Andrew Taylor, O=Open Source Developer, L=Whitley Bay, S=Tyne and Wear, C=GB",
+      "role": "engine",
+      "psGalleryName": "Get-WindowsAutopilotInfoCommunity"
     }
   ]
 }

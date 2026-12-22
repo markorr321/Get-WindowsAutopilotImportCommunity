@@ -14,7 +14,7 @@ It is a ground-up rewrite of [ugurkocde/AutoPilot_Import_GUI](https://github.com
 
 | | Original GUI | This tool |
 |---|---|---|
-| Engine | `Get-WindowsAutoPilotInfo` (v1 only) | `get-windowsautopilotinfocommunity.ps1` v5.0.16 (**v1 + v2**) |
+| Engine | `Get-WindowsAutoPilotInfo` (v1 only) | `get-windowsautopilotinfocommunity.ps1` v5.0.17 (**v1 + v2**) |
 | Window | Fixed 399×636, absolute pixel positioning | Resizable, `Grid`-based, sidebar navigation |
 | Feedback | Spawns separate console windows | Output streamed into the window with **staged progress** and a **cancel** button |
 | Network check | Present but **never worked** — every probe called `Write-Output -ForegroundColor`, which is not a valid parameter, so all 29 checks threw and the errors were swallowed by `SilentlyContinue` | Rewritten: 26 endpoints probed concurrently in ~0.4 s, colour-coded results grid, latency, required vs optional |
@@ -49,7 +49,7 @@ If this machine cannot produce a hardware hash, the tool defaults to v2 and says
 
 ## Requirements
 
-- Windows 10/11, **Windows PowerShell 5.1** (not PowerShell 7 — the engine pins `Microsoft.Graph.Authentication` to ≤ 2.9.1)
+- Windows 10/11, **Windows PowerShell 5.1** (not PowerShell 7 — the engine runs in Windows PowerShell, and the tool installs `Microsoft.Graph.Authentication` 2.9.1 for it when no working copy is present)
 - Administrator rights (the hardware hash lives in a CIM class that standard users cannot read)
 - An account that can register Autopilot devices in your tenant
 
@@ -141,6 +141,8 @@ The tool elevates itself once at launch, so child engine runs inherit the token 
 Mode toggle, group tag (with history, hidden in Device Preparation mode), assigned user, computer name, Entra group, and the options that matter. **Preview command** renders the exact engine invocation without running anything — useful for verifying behaviour and for lifting into your own automation.
 
 Delete-and-re-add requires explicit confirmation showing the command that will run.
+
+**Restart this device once the profile is assigned** waits for assignment, then the tool restarts the device itself, and only after a run that succeeded. It does not pass the engine's `-Reboot`, which would also restart after a timeout or a failed import and leave the device at OOBE unregistered.
 
 ### Device
 Full inventory, plus offline export that never touches your tenant: hardware hash CSV (v1), device identifier CSV (v2), partner CSV format, and clipboard copies.
@@ -235,19 +237,19 @@ vendor\                                      pinned community scripts + VERSION.
 ### Tests
 
 ```powershell
-Invoke-Pester .\tests                                                   # 91 unit tests
-powershell.exe -STA -ExecutionPolicy Bypass -File tests\Test-Distribution.ps1   # 43 build checks
+Invoke-Pester .\tests                                                   # 127 unit tests
+powershell.exe -STA -ExecutionPolicy Bypass -File tests\Test-Distribution.ps1   # 44 build checks
 ```
 
 `build.ps1` runs the unit tests and refuses to produce a build if any fail.
 
 The unit tests pin down three engine behaviours that otherwise fail *silently* — see `src\Private\ArgumentBuilder.ps1` for the full reasoning:
 
-1. `-Reboot` is nested inside `if ($Assign)`, so without `-Assign` it never executes. The builder forces `-Assign` on.
+1. `-Reboot` is nested inside `if ($Assign)`, and in engine 5.0.17 it also fires after a timeout or a failed import. The builder never emits it: a requested restart forces `-Assign` on, and the GUI restarts the device itself after a successful run.
 2. An already-registered serial with neither `-delete` nor `-updatetag` hits a `Read-Host` prompt — fatal behind a hidden console. The builder always emits an explicit policy plus `-Force`.
 3. `-identifier` takes a separate code path that ignores group tag, assigned user, computer name, Entra group, assign and reboot.
 
-`Test-Distribution.ps1` additionally proves the embedded engine still reports a **Valid** Authenticode signature after the base64 round-trip.
+`Test-Distribution.ps1` additionally proves the embedded engine still reports a **Valid** Authenticode signature after the base64 round-trip, signed by the publisher recorded in `vendor\VERSION.json`.
 
 ---
 

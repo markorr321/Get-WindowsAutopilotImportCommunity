@@ -3,6 +3,70 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
+## [1.5.0] - Unreleased
+
+### Changed
+
+- **Engine updated to `get-windowsautopilotinfocommunity.ps1` 5.0.17** (upstream commit
+  `9a1ae42`, PowerShell Gallery release of 1 December 2026). The diagnostics script stays at
+  6.3, which is still current. Upstream's own notes for this release: per-device serial
+  handling on re-import, a safer delete order, group membership fixes, timeouts, JSON
+  escaping, certificate subject name sign-in, a new `-QRCode` option, and no version cap on
+  the Graph sign-in module. What that means here:
+  - **Existing-device check.** The engine now looks the serial up directly instead of loading
+    every Autopilot device in the tenant, so the check is quick on large tenants too. The
+    **Assume it is new** option therefore no longer saves much time; its label now says what
+    it risks instead (the import fails if the serial is already registered).
+  - **Already-registered devices.** "Update" now keeps the registration and only changes the
+    group tag when one is given; with no tag, the existing tag is left alone instead of being
+    cleared. The Register page's note says which will happen. An updated device now also
+    gets the Entra group, computer name and assignment wait, which 5.0.16 skipped for it.
+    "Delete and re-add" now removes the device from Intune, then Autopilot, then Entra ID
+    (matching the serial exactly rather than by prefix), and waits up to 15 minutes for
+    Autopilot to let go before re-adding it.
+  - **Timeouts.** The engine now stops waiting after 30 minutes for the import, 60 for the
+    Intune sync and 60 for profile assignment. Previously it waited indefinitely.
+  - **Errors no longer end the run silently.** In 5.0.16 a failed Graph call inside the
+    engine's helpers stopped the run without a message or a non-zero exit code. 5.0.17 logs
+    the error and carries on, so the GUI now reads those errors (see Fixed).
+  - **Restart once the profile is assigned is now done by this tool, not the engine.** In
+    5.0.17 the engine's `-Reboot` also fires after an assignment timeout, a failed import, a
+    failed delete or a delete that timed out, because each leaves an empty device list that
+    "completes" assignment. That would restart an unregistered device at OOBE and lose the
+    log. The GUI no longer passes `-Reboot`; it waits for assignment as before and restarts
+    the device itself only after a run that succeeded, the same way the Device Preparation
+    restart already worked. **Preview command** therefore no longer shows `-Reboot`.
+  - **Sign-in module.** The engine no longer caps `Microsoft.Graph.Authentication` at 2.9.1.
+    Nothing changes in practice: the tool loads a working copy before the engine starts, and
+    installs 2.9.1 only when none is present, so the engine's own uncapped install does not
+    run. **Repair sign-in module** still installs 2.9.1.
+  - **Signing certificate.** 5.0.17 is signed by "Open Source Developer Andrew Taylor"; 5.0.16
+    was signed by "ANDREWSTAYLOR.COM LTD". The signature is valid, and the signed Gallery copy
+    is identical to the upstream commit apart from its signature block. The build check now
+    compares the signer with the one recorded in `vendor\VERSION.json` instead of a fixed name.
+
+### Fixed
+
+- **A v1 registration of an already-registered device showed 100% halfway through.** 5.0.17
+  prints "Device … already exists in Autopilot" on the v1 path, which differs only in case
+  from the v2 identifier path's "already exists in AutoPilot". The progress parser now knows
+  which mode the run is in, so only a v2 run treats that line as finished.
+- **Rejected imports finished as "Completed".** A per-device result such as
+  `error 806 ZtdDeviceAlreadyAssigned` was not recognised, and the engine goes on to print its
+  sync and assignment summaries even when nothing was imported. The run is now marked failed,
+  with the error name and code.
+- **Engine failures are reported** in the status bar and the end-of-run dialog rather than
+  only in the log: the new timeouts, a failed or timed-out delete, a rejected import request,
+  a failed registration update, and group-membership problems (group not found, several
+  groups with the same name, no Entra device yet, adding the member failed). The first
+  failure is kept as the reason, since later ones are usually its consequences. A v1 run in
+  which no device reached profile assignment is also marked failed.
+- **Graph request errors were reported as sign-in failures.** Any `Invoke-MgGraphRequest`
+  error, such as a failed group lookup or a refused v2 identifier import, read "Sign-in to
+  Microsoft Graph failed". It now says the request failed and quotes it.
+- Progress labels for the existing-device steps match the new engine's output (checking,
+  updating the tag, deleting from each service, waiting for removal, re-adding).
+
 ## [1.4.0] - 2026-12-01
 
 ### Removed
