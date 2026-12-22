@@ -285,11 +285,13 @@
         /* height:auto lets the width/height attributes on the img act purely as an
            aspect ratio, so the browser reserves the right space before the file loads
            and the anchor targets below stop drifting. */
-        .demo-wrapper img {
+        .demo-wrapper img,
+        .demo-wrapper video {
             width: 100%;
             height: auto;
             display: block;
         }
+        .demo-wrapper.demo-video { cursor: default; background: #000; }
 
         /* ─── Screenshots ─── */
         .screenshots-grid {
@@ -712,13 +714,17 @@
         </p>
     </section>
 
-    <!-- Featured screenshot -->
+    <!-- Demo video -->
     <section>
         <div class="demo-section">
             <h2 class="section-title">See It in Action</h2>
-            <p class="section-subtitle">The Register page &mdash; mode toggle, registration details, and live engine output.</p>
-            <div class="demo-wrapper" onclick="openLightbox(this.querySelector('img'))">
-                <img src="assets/01-register-v1.png" width="1264" height="1001" alt="Register page in Autopilot v1 mode, showing the mode toggle, group tag, registration details and streamed engine output">
+            <p class="section-subtitle">A complete Autopilot v1 registration from OOBE: install, register, sign in, profile assignment and restart. Sped up where it waits.</p>
+            <div class="demo-wrapper demo-video">
+                <video controls playsinline preload="metadata" poster="assets/demo-poster.jpg" width="1920" height="1080"
+                       aria-label="Demo: registering a device with Autopilot Import GUI Community from the Windows setup screens">
+                    <source src="assets/demo.mp4" type="video/mp4">
+                    Your browser cannot play this video. <a href="assets/demo.mp4">Download the demo (MP4)</a>.
+                </video>
             </div>
         </div>
     </section>
@@ -745,8 +751,8 @@
                 <div class="screenshot-label">Advanced</div>
             </div>
             <div class="screenshot-card wide" onclick="openLightbox(this.querySelector('img'))">
-                <img src="assets/06-logs.png" width="1264" height="1001" alt="Logs page showing the full session output including a formatted diagnostics timeline table" loading="lazy">
-                <div class="screenshot-label">Logs &mdash; full session output, formatted</div>
+                <img src="assets/06-logs.png" width="1264" height="1001" alt="Logs page showing the session log, with the log file path, copy and open-folder buttons" loading="lazy">
+                <div class="screenshot-label">Logs &mdash; the whole session, saved to a log file</div>
             </div>
         </div>
     </section>
