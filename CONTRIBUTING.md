@@ -2,6 +2,12 @@
 
 Notes for building, testing and releasing Autopilot Import GUI (Community). For using the tool, see the [README](README.md).
 
+## Reporting bugs and requesting features
+
+[Open an issue](https://github.com/markorr321/Get-WindowsAutopilotImportCommunity/issues/new/choose) and pick **Bug report** or **Feature request**. For a bug, include the versions from the bottom of the sidebar and the session log. Remove serial numbers, account names and tenant names first, because issues are public.
+
+If the same error happens when you run `get-windowsautopilotinfocommunity.ps1` on its own, it's an engine bug: report it to [Andrew S Taylor's repository](https://github.com/andrew-s-taylor/WindowsAutopilotInfo/issues).
+
 ## Building from source
 
 ```powershell

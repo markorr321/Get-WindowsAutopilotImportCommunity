@@ -206,6 +206,8 @@ This is a ground-up rewrite of [ugurkocde/AutoPilot_Import_GUI](https://github.c
 
 ## Contributing
 
+Found a bug or have an idea? [Open an issue](https://github.com/markorr321/Get-WindowsAutopilotImportCommunity/issues/new/choose).
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for building from source, the tests and the project layout. Changes between versions are in the [CHANGELOG](CHANGELOG.md).
 
 ---

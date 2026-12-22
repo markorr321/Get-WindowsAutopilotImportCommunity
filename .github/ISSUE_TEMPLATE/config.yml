@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Engine bug (get-windowsautopilotinfocommunity.ps1)
+    url: https://github.com/andrew-s-taylor/WindowsAutopilotInfo/issues
+    about: If the same error happens when you run the engine script on its own, report it to Andrew S Taylor's repository.

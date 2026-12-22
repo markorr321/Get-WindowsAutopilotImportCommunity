@@ -1,0 +1,97 @@
+name: Bug report
+description: Something in the app doesn't work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this.
+
+        The registration itself is done by Andrew S Taylor's engine, which this app runs unmodified. If you get the same error when you run `get-windowsautopilotinfocommunity.ps1` on its own, please report it on [the engine's repository](https://github.com/andrew-s-taylor/WindowsAutopilotInfo/issues) instead.
+
+  - type: input
+    id: version
+    attributes:
+      label: App and engine versions
+      description: Shown at the bottom of the sidebar.
+      placeholder: Engine v5.0.17, GUI 1.5.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Autopilot v1 (hardware hash)
+        - Autopilot v2 (Device Preparation)
+        - Not related to registration
+    validations:
+      required: true
+
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did you run it?
+      options:
+        - At OOBE (Shift+F10)
+        - In Windows, signed in
+    validations:
+      required: true
+
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - Physical device
+        - Virtual machine
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Run `winver`, or give the edition and build.
+      placeholder: Windows 11 Pro 24H2 (26100.4061)
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include any error message, and the page or stage it appeared on.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the app at OOBE
+        2. Choose Autopilot v1 and enter a group tag
+        3. Click Register this device
+        4. ...
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Session log
+      description: |
+        Copy it from the Logs page, or open the file in `%ProgramData%\AutopilotImportGUI\Logs\`.
+        **Remove serial numbers, account names, tenant names and anything else you don't want public before you paste it.** Issues are public.
+      render: text
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Optional. Drag images here. Blur serial numbers and account names first.
